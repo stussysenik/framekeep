@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Framekeep Review</title>
+  </head>
+  <body>
+    <div id="app">
+      <header class="hero">
+        <div class="eyebrow">Framekeep Review</div>
+        <h1>Inspect artifacts, compare runs, and trace failures back to pass and resource data.</h1>
+        <p>
+          Load one artifact to inspect it, or two artifacts to compare baseline and current
+          behavior. This shell is intentionally narrow and tied to the inspection surface.
+        </p>
+      </header>
+
+      <section class="loaders">
+        <label class="file-card">
+          <span class="file-label">Primary Artifact</span>
+          <span class="file-hint">JSON benchmark artifact from capture or CI</span>
+          <input id="primary-file" type="file" accept=".json,application/json" />
+        </label>
+
+        <label class="file-card">
+          <span class="file-label">Comparison Artifact</span>
+          <span class="file-hint">Optional second artifact for before/after analysis</span>
+          <input id="comparison-file" type="file" accept=".json,application/json" />
+        </label>
+      </section>
+
+      <section class="status-bar">
+        <div>
+          <span class="status-label">Primary</span>
+          <strong id="primary-status">No artifact loaded</strong>
+        </div>
+        <div>
+          <span class="status-label">Comparison</span>
+          <strong id="comparison-status">No artifact loaded</strong>
+        </div>
+        <div>
+          <span class="status-label">Mode</span>
+          <strong id="mode-status">Inspection idle</strong>
+        </div>
+      </section>
+
+      <main class="grid">
+        <section class="panel panel-summary">
+          <div class="panel-heading">
+            <div>
+              <div class="eyebrow">Proof Summary</div>
+              <h2 id="summary-title">No artifact selected</h2>
+            </div>
+            <div class="pill-row" id="proof-pills"></div>
+          </div>
+          <pre id="summary-output" class="mono">Load an artifact to see proof and metric summary.</pre>
+        </section>
+
+        <section class="panel panel-graph">
+          <div class="panel-heading">
+            <div>
+              <div class="eyebrow">Pass Graph</div>
+              <h2>Dependencies and budgets</h2>
+            </div>
+          </div>
+          <div id="graph-output" class="graph"></div>
+        </section>
+
+        <section class="panel panel-resources">
+          <div class="panel-heading">
+            <div>
+              <div class="eyebrow">Resources</div>
+              <h2>Ownership and lifetime context</h2>
+            </div>
+          </div>
+          <div id="resources-output" class="resource-table"></div>
+        </section>
+
+        <section class="panel panel-findings" id="inspection-findings-panel">
+          <div class="panel-heading">
+            <div>
+              <div class="eyebrow">Inspection Findings</div>
+              <h2>From proof failure to diagnosis</h2>
+            </div>
+          </div>
+          <div id="findings-output" class="findings"></div>
+        </section>
+
+        <section class="panel panel-compare">
+          <div class="panel-heading">
+            <div>
+              <div class="eyebrow">Comparison</div>
+              <h2>Before and after deltas</h2>
+            </div>
+          </div>
+          <div id="comparison-output" class="comparison"></div>
+        </section>
+      </main>
+    </div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

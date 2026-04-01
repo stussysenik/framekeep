@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Framekeep Demo Lab</title>
+  </head>
+  <body>
+    <div id="app">
+      <section class="hud">
+        <div class="eyebrow">Framekeep Demo Lab</div>
+        <h1>Capture a real benchmark run from a live three.js scene.</h1>
+        <p class="lede">
+          This is the first daily-drive wedge: benchmark a route, compare it to a
+          baseline, inspect the result, and export a Common Lisp research dataset.
+        </p>
+
+        <div class="controls">
+          <button id="capture-button" type="button">Capture 96 Frames</button>
+          <label class="file-field" for="baseline-input">
+            <span>Load Baseline Artifact</span>
+            <input id="baseline-input" type="file" accept=".json,application/json" />
+          </label>
+          <button id="download-artifact" type="button" disabled>Download Artifact</button>
+          <button id="download-research" type="button" disabled>Download Research Export</button>
+        </div>
+
+        <div class="status-grid">
+          <article>
+            <h2>Capture Status</h2>
+            <pre id="status-output">Idle. Capture a run to produce the first live artifact.</pre>
+          </article>
+          <article>
+            <h2>Scene Telemetry</h2>
+            <pre id="telemetry-output">Renderer booting…</pre>
+          </article>
+        </div>
+
+        <div class="report-grid">
+          <article>
+            <h2>Proof Summary</h2>
+            <pre id="proof-output">No artifact captured yet.</pre>
+          </article>
+          <article>
+            <h2>Inspection Summary</h2>
+            <pre id="inspection-output">No artifact captured yet.</pre>
+          </article>
+        </div>
+      </section>
+
+      <section class="viewport-shell">
+        <div class="viewport-header">
+          <div>
+            <div class="eyebrow">Benchmark Scene</div>
+            <h2>Campus Ops Route</h2>
+          </div>
+          <p>
+            Animated instancing, moving hero geometry, and repeatable route markers for
+            a first adapter-backed benchmark corpus.
+          </p>
+        </div>
+        <div id="viewport" class="viewport"></div>
+      </section>
+    </div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+  </html>

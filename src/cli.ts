@@ -1,0 +1,635 @@
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, join, relative, resolve } from "node:path";
+
+import { buildBenchmarkArtifact, isBenchmarkArtifact } from "./domain/artifact.js";
+import {
+  createBaselineManifestEntry,
+  createEmptyBaselineManifest,
+  isBaselineManifest,
+  resolveBaselineManifestEntry,
+  upsertBaselineManifestEntry
+} from "./domain/baselines.js";
+import { buildArtifactId } from "./domain/proof.js";
+import { buildArtifactMarkdownReport } from "./domain/report.js";
+import { serializeArtifactForResearch } from "./domain/research.js";
+import type { BenchmarkArtifact, BenchmarkRunInput, MetricComparison } from "./domain/types.js";
+
+export interface CliIO {
+  stdout(message: string): void;
+  stderr(message: string): void;
+}
+
+export async function runCli(argv: string[], io: CliIO = defaultCliIO): Promise<number> {
+  const [command, ...rest] = argv;
+
+  if (!command || command === "help" || command === "--help" || command === "-h") {
+    io.stdout(renderHelp());
+    return 0;
+  }
+
+  if (command === "run") {
+    return runBenchmarkCommand(rest, io);
+  }
+
+  if (command === "export-research") {
+    return exportResearchCommand(rest, io);
+  }
+
+  if (command === "report-markdown") {
+    return reportMarkdownCommand(rest, io);
+  }
+
+  if (command === "accept-baseline") {
+    return acceptBaselineCommand(rest, io);
+  }
+
+  io.stderr(`Unknown command: ${command}`);
+  io.stderr(renderHelp());
+  return 1;
+}
+
+async function exportResearchCommand(argv: string[], io: CliIO): Promise<number> {
+  const parsed = parseExportArguments(argv);
+
+  if ("error" in parsed) {
+    io.stderr(parsed.error);
+    io.stderr(renderHelp());
+    return 1;
+  }
+
+  const inputPath = resolve(parsed.inputPath);
+  const artifact = await readJsonFile<BenchmarkArtifact>(inputPath);
+
+  if (!isBenchmarkArtifact(artifact)) {
+    io.stderr(`Expected a benchmark artifact at ${inputPath}.`);
+    return 1;
+  }
+
+  const outputPath = resolve(parsed.outputPath ?? inputPath.replace(/\.json$/u, ".sexp"));
+  await mkdir(dirname(outputPath), { recursive: true });
+  await writeFile(outputPath, serializeArtifactForResearch(artifact), "utf8");
+  io.stdout(`research export: ${outputPath}`);
+  return 0;
+}
+
+async function reportMarkdownCommand(argv: string[], io: CliIO): Promise<number> {
+  const parsed = parseReportArguments(argv);
+
+  if ("error" in parsed) {
+    io.stderr(parsed.error);
+    io.stderr(renderHelp());
+    return 1;
+  }
+
+  const inputPath = resolve(parsed.inputPath);
+  const artifact = await readJsonFile<BenchmarkArtifact>(inputPath);
+
+  if (!isBenchmarkArtifact(artifact)) {
+    io.stderr(`Expected a benchmark artifact at ${inputPath}.`);
+    return 1;
+  }
+
+  const outputPath = resolve(parsed.outputPath ?? inputPath.replace(/\.json$/u, ".md"));
+  await mkdir(dirname(outputPath), { recursive: true });
+  await writeFile(
+    outputPath,
+    buildArtifactMarkdownReport(artifact, {
+      includeCaptureSummary: parsed.includeCaptureSummary
+    }),
+    "utf8"
+  );
+  io.stdout(`markdown report: ${outputPath}`);
+  return 0;
+}
+
+async function runBenchmarkCommand(argv: string[], io: CliIO): Promise<number> {
+  const parsed = parseRunArguments(argv);
+
+  if ("error" in parsed) {
+    io.stderr(parsed.error);
+    io.stderr(renderHelp());
+    return 1;
+  }
+
+  const inputPath = resolve(parsed.inputPath);
+  const outputPath = resolve(
+    parsed.outputPath ?? defaultArtifactPath(parsed.inputPath, new Date().toISOString())
+  );
+  const runInput = await readJsonFile<BenchmarkRunInput>(inputPath);
+
+  if (isBenchmarkArtifact(runInput)) {
+    io.stderr(`Expected a benchmark input at ${inputPath}, but received an artifact.`);
+    return 1;
+  }
+
+  const baseline = await loadResolvedBaseline({
+    runInput,
+    io,
+    ...(parsed.baselinePath ? { baselinePath: parsed.baselinePath } : {}),
+    ...(parsed.manifestPath ? { manifestPath: parsed.manifestPath } : {})
+  });
+
+  if ("error" in baseline) {
+    io.stderr(baseline.error);
+    return 1;
+  }
+
+  const artifact = buildBenchmarkArtifact(
+    runInput,
+    baseline.artifact ? { baseline: baseline.artifact } : undefined
+  );
+  await mkdir(dirname(outputPath), { recursive: true });
+  await writeFile(outputPath, `${JSON.stringify(artifact, null, 2)}\n`, "utf8");
+
+  if (parsed.reportMarkdownOutputPath) {
+    const reportPath = resolve(parsed.reportMarkdownOutputPath);
+    await mkdir(dirname(reportPath), { recursive: true });
+    await writeFile(
+      reportPath,
+      buildArtifactMarkdownReport(artifact, {
+        includeCaptureSummary: parsed.includeCaptureSummary
+      }),
+      "utf8"
+    );
+    io.stdout(`markdown report: ${reportPath}`);
+  }
+
+  if (parsed.researchOutputPath) {
+    const researchPath = resolve(parsed.researchOutputPath);
+    await mkdir(dirname(researchPath), { recursive: true });
+    await writeFile(researchPath, serializeArtifactForResearch(artifact), "utf8");
+    io.stdout(`research export: ${researchPath}`);
+  }
+
+  io.stdout(renderArtifactSummary(artifact, outputPath));
+  return artifact.proof.status === "pass" ? 0 : 1;
+}
+
+async function acceptBaselineCommand(argv: string[], io: CliIO): Promise<number> {
+  const parsed = parseAcceptBaselineArguments(argv);
+
+  if ("error" in parsed) {
+    io.stderr(parsed.error);
+    io.stderr(renderHelp());
+    return 1;
+  }
+
+  const sourceArtifactPath = resolve(parsed.artifactPath);
+  const manifestPath = resolve(parsed.manifestPath ?? "baselines/manifest.json");
+  const manifestDirectory = dirname(manifestPath);
+  const artifact = await readJsonFile<BenchmarkArtifact>(sourceArtifactPath);
+
+  if (!isBenchmarkArtifact(artifact)) {
+    io.stderr(`Expected a benchmark artifact at ${sourceArtifactPath}.`);
+    return 1;
+  }
+
+  const acceptedAt = parsed.acceptedAt ?? new Date().toISOString();
+  const storageDirectory = resolve(parsed.copyTo ?? join(manifestDirectory, "artifacts"));
+  const storedArtifactPath = join(
+    storageDirectory,
+    artifact.scene.id,
+    `${sanitizeTimestamp(acceptedAt)}.json`
+  );
+
+  await mkdir(dirname(storedArtifactPath), { recursive: true });
+  await copyFile(sourceArtifactPath, storedArtifactPath);
+
+  const existingManifest = await readOptionalJsonFile(manifestPath);
+  if (existingManifest !== undefined && !isBaselineManifest(existingManifest)) {
+    io.stderr(`Expected a baseline manifest at ${manifestPath}.`);
+    return 1;
+  }
+
+  const manifest = existingManifest ?? createEmptyBaselineManifest();
+  const nextManifest = upsertBaselineManifestEntry(
+    manifest,
+    createBaselineManifestEntry(artifact, {
+      artifactPath: relative(manifestDirectory, storedArtifactPath),
+      acceptedAt,
+      ...(parsed.revision ? { revision: parsed.revision } : {}),
+      notes: parsed.note ? [parsed.note] : []
+    })
+  );
+
+  await mkdir(manifestDirectory, { recursive: true });
+  await writeFile(manifestPath, `${JSON.stringify(nextManifest, null, 2)}\n`, "utf8");
+
+  io.stdout(
+    [
+      `accepted baseline: ${buildArtifactId(artifact)}`,
+      `manifest: ${manifestPath}`,
+      `stored artifact: ${storedArtifactPath}`
+    ].join("\n")
+  );
+  return 0;
+}
+
+function parseRunArguments(argv: string[]):
+  | {
+      inputPath: string;
+      outputPath?: string;
+      baselinePath?: string;
+      manifestPath?: string;
+      reportMarkdownOutputPath?: string;
+      researchOutputPath?: string;
+      includeCaptureSummary: boolean;
+    }
+  | { error: string } {
+  const [inputPath, ...rest] = argv;
+
+  if (!inputPath) {
+    return { error: "Missing benchmark input path." };
+  }
+
+  let outputPath: string | undefined;
+  let baselinePath: string | undefined;
+  let manifestPath: string | undefined;
+  let reportMarkdownOutputPath: string | undefined;
+  let researchOutputPath: string | undefined;
+  let includeCaptureSummary = false;
+
+  for (let index = 0; index < rest.length; index += 1) {
+    const argument = rest[index];
+    const next = rest[index + 1];
+
+    if (argument === "--out") {
+      if (!next) {
+        return { error: "Missing value after --out." };
+      }
+
+      outputPath = next;
+      index += 1;
+      continue;
+    }
+
+    if (argument === "--baseline") {
+      if (!next) {
+        return { error: "Missing value after --baseline." };
+      }
+
+      baselinePath = next;
+      index += 1;
+      continue;
+    }
+
+    if (argument === "--manifest") {
+      if (!next) {
+        return { error: "Missing value after --manifest." };
+      }
+
+      manifestPath = next;
+      index += 1;
+      continue;
+    }
+
+    if (argument === "--report-markdown-out") {
+      if (!next) {
+        return { error: "Missing value after --report-markdown-out." };
+      }
+
+      reportMarkdownOutputPath = next;
+      index += 1;
+      continue;
+    }
+
+    if (argument === "--research-out") {
+      if (!next) {
+        return { error: "Missing value after --research-out." };
+      }
+
+      researchOutputPath = next;
+      index += 1;
+      continue;
+    }
+
+    if (argument === "--include-capture-summary") {
+      includeCaptureSummary = true;
+      continue;
+    }
+
+    return { error: `Unknown argument: ${argument}` };
+  }
+
+  if (includeCaptureSummary && !reportMarkdownOutputPath) {
+    return { error: "--include-capture-summary requires --report-markdown-out." };
+  }
+
+  return {
+    inputPath,
+    ...(outputPath ? { outputPath } : {}),
+    ...(baselinePath ? { baselinePath } : {}),
+    ...(manifestPath ? { manifestPath } : {}),
+    ...(reportMarkdownOutputPath ? { reportMarkdownOutputPath } : {}),
+    ...(researchOutputPath ? { researchOutputPath } : {}),
+    includeCaptureSummary
+  };
+}
+
+function parseExportArguments(argv: string[]):
+  | { inputPath: string; outputPath?: string }
+  | { error: string } {
+  const [inputPath, ...rest] = argv;
+
+  if (!inputPath) {
+    return { error: "Missing artifact path." };
+  }
+
+  let outputPath: string | undefined;
+
+  for (let index = 0; index < rest.length; index += 1) {
+    const argument = rest[index];
+    const next = rest[index + 1];
+
+    if (argument === "--out") {
+      if (!next) {
+        return { error: "Missing value after --out." };
+      }
+
+      outputPath = next;
+      index += 1;
+      continue;
+    }
+
+    return { error: `Unknown argument: ${argument}` };
+  }
+
+  return {
+    inputPath,
+    ...(outputPath ? { outputPath } : {})
+  };
+}
+
+function parseAcceptBaselineArguments(argv: string[]):
+  | {
+      artifactPath: string;
+      manifestPath?: string;
+      copyTo?: string;
+      acceptedAt?: string;
+      revision?: string;
+      note?: string;
+    }
+  | { error: string } {
+  const [artifactPath, ...rest] = argv;
+
+  if (!artifactPath) {
+    return { error: "Missing artifact path." };
+  }
+
+  let manifestPath: string | undefined;
+  let copyTo: string | undefined;
+  let acceptedAt: string | undefined;
+  let revision: string | undefined;
+  let note: string | undefined;
+
+  for (let index = 0; index < rest.length; index += 1) {
+    const argument = rest[index];
+    const next = rest[index + 1];
+
+    if (
+      argument === "--manifest" ||
+      argument === "--copy-to" ||
+      argument === "--accepted-at" ||
+      argument === "--revision" ||
+      argument === "--note"
+    ) {
+      if (!next) {
+        return { error: `Missing value after ${argument}.` };
+      }
+
+      if (argument === "--manifest") {
+        manifestPath = next;
+      } else if (argument === "--copy-to") {
+        copyTo = next;
+      } else if (argument === "--accepted-at") {
+        acceptedAt = next;
+      } else if (argument === "--revision") {
+        revision = next;
+      } else if (argument === "--note") {
+        note = next;
+      }
+
+      index += 1;
+      continue;
+    }
+
+    return { error: `Unknown argument: ${argument}` };
+  }
+
+  return {
+    artifactPath,
+    ...(manifestPath ? { manifestPath } : {}),
+    ...(copyTo ? { copyTo } : {}),
+    ...(acceptedAt ? { acceptedAt } : {}),
+    ...(revision ? { revision } : {}),
+    ...(note ? { note } : {})
+  };
+}
+
+function parseReportArguments(argv: string[]):
+  | { inputPath: string; outputPath?: string; includeCaptureSummary: boolean }
+  | { error: string } {
+  const [inputPath, ...rest] = argv;
+
+  if (!inputPath) {
+    return { error: "Missing artifact path." };
+  }
+
+  let outputPath: string | undefined;
+  let includeCaptureSummary = false;
+
+  for (let index = 0; index < rest.length; index += 1) {
+    const argument = rest[index];
+    const next = rest[index + 1];
+
+    if (argument === "--out") {
+      if (!next) {
+        return { error: "Missing value after --out." };
+      }
+
+      outputPath = next;
+      index += 1;
+      continue;
+    }
+
+    if (argument === "--include-capture-summary") {
+      includeCaptureSummary = true;
+      continue;
+    }
+
+    return { error: `Unknown argument: ${argument}` };
+  }
+
+  return {
+    inputPath,
+    ...(outputPath ? { outputPath } : {}),
+    includeCaptureSummary
+  };
+}
+
+async function readJsonFile<T>(filePath: string): Promise<T> {
+  const raw = await readFile(filePath, "utf8");
+  return JSON.parse(raw) as T;
+}
+
+async function readOptionalJsonFile(filePath: string): Promise<unknown | undefined> {
+  try {
+    return await readJsonFile(filePath);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return undefined;
+    }
+
+    throw error;
+  }
+}
+
+async function loadResolvedBaseline(options: {
+  baselinePath?: string;
+  manifestPath?: string;
+  runInput: BenchmarkRunInput;
+  io: CliIO;
+}): Promise<{ artifact?: BenchmarkArtifact } | { error: string }> {
+  if (options.baselinePath) {
+    const artifact = await readJsonFile<BenchmarkArtifact>(resolve(options.baselinePath));
+    if (!isBenchmarkArtifact(artifact)) {
+      return { error: `Expected a benchmark artifact at ${options.baselinePath}.` };
+    }
+
+    return { artifact };
+  }
+
+  if (!options.manifestPath) {
+    return {};
+  }
+
+  const manifestPath = resolve(options.manifestPath);
+  const rawManifest = await readOptionalJsonFile(manifestPath);
+  if (rawManifest === undefined) {
+    return { error: `No baseline manifest found at ${manifestPath}.` };
+  }
+
+  if (!isBaselineManifest(rawManifest)) {
+    return { error: `Expected a baseline manifest at ${manifestPath}.` };
+  }
+
+  const entry = resolveBaselineManifestEntry(rawManifest, options.runInput.scene);
+  if (!entry) {
+    options.io.stdout(
+      `baseline manifest loaded, but no accepted baseline matches ${options.runInput.scene.id}`
+    );
+    return {};
+  }
+
+  const artifactPath = resolve(dirname(manifestPath), entry.artifactPath);
+  const artifact = await readJsonFile<BenchmarkArtifact>(artifactPath);
+  if (!isBenchmarkArtifact(artifact)) {
+    return { error: `Expected a benchmark artifact at ${artifactPath}.` };
+  }
+
+  options.io.stdout(`using accepted baseline ${entry.artifactId}`);
+  return { artifact };
+}
+
+function renderArtifactSummary(artifact: BenchmarkArtifact, outputPath: string): string {
+  const lines: string[] = [];
+
+  lines.push(
+    `${artifact.scene.name} [${artifact.scene.benchmarkTag}] ${artifact.proof.status.toUpperCase()}`
+  );
+  lines.push(`artifact: ${outputPath}`);
+  lines.push(
+    `frames: ${artifact.metrics.frameCount} | p50 ${artifact.metrics.p50FrameMs}ms | p95 ${artifact.metrics.p95FrameMs}ms | p99 ${artifact.metrics.p99FrameMs}ms`
+  );
+  lines.push(
+    `stdev: ${artifact.metrics.standardDeviationMs}ms | warm/cold delta: ${artifact.metrics.warmColdDeltaMs ?? "n/a"}ms`
+  );
+
+  if (artifact.proof.baselineComparison) {
+    lines.push(`baseline: ${artifact.proof.baselineComparison.baselineId}`);
+
+    for (const comparison of artifact.proof.baselineComparison.metrics) {
+      lines.push(`compare: ${renderMetricComparison(comparison)}`);
+    }
+
+    if (artifact.proof.baselineComparison.checksumMatches !== null) {
+      lines.push(
+        `checksum: ${
+          artifact.proof.baselineComparison.checksumMatches ? "match" : "diverged"
+        }`
+      );
+    }
+  }
+
+  if (artifact.inspection.findings.length > 0) {
+    lines.push(`inspection findings: ${artifact.inspection.findings.length}`);
+  }
+
+  const failingChecks = artifact.proof.checks.filter((check) => check.status === "fail");
+  for (const check of failingChecks) {
+    lines.push(`fail: ${check.message}`);
+  }
+
+  if (failingChecks.length === 0) {
+    lines.push(`proof: all configured checks passed`);
+  }
+
+  lines.push(`artifact id: ${buildArtifactId(artifact)}`);
+  return lines.join("\n");
+}
+
+function renderMetricComparison(comparison: MetricComparison): string {
+  const deltaLabel = comparison.delta > 0 ? `+${comparison.delta}` : `${comparison.delta}`;
+  const budgetLabel =
+    comparison.allowedRegressionMs !== undefined
+      ? ` (budget ${comparison.allowedRegressionMs}ms)`
+      : "";
+
+  return `${comparison.metric} ${deltaLabel}ms vs baseline${budgetLabel}`;
+}
+
+function defaultArtifactPath(inputPath: string, createdAt: string): string {
+  const sanitizedTimestamp = createdAt.replaceAll(":", "-");
+  const baseName = inputPath.replace(/\.json$/u, "");
+  return `${baseName}.${sanitizedTimestamp}.artifact.json`;
+}
+
+function renderHelp(): string {
+  return [
+    "framekeep",
+    "",
+    "Usage:",
+    "  framekeep run <input.json> [--baseline <artifact.json>] [--manifest <manifest.json>] [--out <artifact.json>]",
+    "    [--report-markdown-out <report.md>] [--research-out <artifact.sexp>]",
+    "    [--include-capture-summary]",
+    "  framekeep export-research <artifact.json> [--out <artifact.sexp>]",
+    "  framekeep report-markdown <artifact.json> [--out <report.md>] [--include-capture-summary]",
+    "  framekeep accept-baseline <artifact.json> [--manifest <manifest.json>] [--copy-to <dir>]",
+    "",
+    "The run command loads a benchmark input, computes p50/p95/p99 and variance metrics,",
+    "evaluates proof thresholds, and writes a stable JSON artifact for local review or CI.",
+    "It can also emit a Markdown operator report and Lisp-readable research export from the same run.",
+    "The export-research command turns an artifact into a Lisp-readable S-expression dataset.",
+    "The report-markdown command turns an artifact into a review-friendly Markdown report.",
+    "The accept-baseline command stores an artifact in the accepted-baseline manifest for later runs."
+  ].join("\n");
+}
+
+function sanitizeTimestamp(value: string): string {
+  return value.replaceAll(":", "-");
+}
+
+const defaultCliIO: CliIO = {
+  stdout(message) {
+    process.stdout.write(`${message}\n`);
+  },
+  stderr(message) {
+    process.stderr.write(`${message}\n`);
+  }
+};
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  runCli(process.argv.slice(2)).then((exitCode) => {
+    process.exitCode = exitCode;
+  });
+}

@@ -1,0 +1,127 @@
+# Framekeep
+
+Framekeep is a performance, replay, and proof lab for serious web 3D.
+
+The project starts from a simple premise: teams shipping heavy browser-based 3D scenes do not need another general-purpose engine first. They need better ways to understand frame spikes, reproduce failures, inspect GPU and resource behavior, and prove that a scene stays inside a real performance envelope.
+
+Framekeep is designed to work with the ecosystem people already use, especially `three.js` and WebGPU-oriented workflows. It begins as a bridge and only earns the right to become a deeper runtime if users keep pulling it there.
+
+## Documents
+
+- `VISION.md`: detailed founding document, product thesis, philosophy, and engineering milestones
+- `openspec/project.md`: project context and constraints
+- `openspec/roadmap.md`: phased delivery order
+- `openspec/changes/`: proposed capability and milestone changes
+- `DESIGN.md`: system architecture and workflow boundaries
+- `TECHSTACK.md`: language and runtime decisions
+- `docs/benchmark-corpus.md`: first benchmark corpus, report expectations, and first demo success criteria
+- `docs/three-adapter-adoption.md`: current `three.js` integration and CI workflow
+
+## Project Thesis
+
+- Users buy stable frame timing, replayable bugs, and better debugging.
+- Benchmarks matter more than engine rhetoric.
+- Proof and inspection are features, not internal engineering chores.
+- Compatibility with existing scene authoring matters more than purity.
+- Zig/Wasm is a means to a measured win, not the identity of the company.
+
+## Initial Wedge
+
+Framekeep will start as:
+
+- a `three.js`-compatible performance and replay toolkit
+- a benchmark runner for heavy professional scenes
+- a frame and resource inspection surface
+- an optional host for a small number of benchmark-proven Zig/Wasm kernels
+
+It will not start as:
+
+- a drop-in replacement for `three.js`
+- a full game engine
+- a broad rendering abstraction competing on feature parity
+
+## Status
+
+This repository now includes the first implementation slice:
+
+- a typed benchmark artifact model
+- a proof engine for p50, p95, p99, variance, warm/cold delta, and baseline checks
+- a thin `three.js` adapter session API for tagging and exporting runs without scene rewrites
+- a small CLI for producing stable JSON artifacts for local review and CI
+- a Vite-powered browser demo that captures real adapter-backed runs
+- a Vite-powered browser review app for pass graph and resource inspection
+- a Common Lisp research export path for artifact-family analysis
+- an accepted-baseline manifest workflow for local and CI proof runs
+
+The current scope is intentionally narrow. It starts the performance lab, replay-proof path, and inspection record shape without pretending the broader runtime thesis is already earned.
+
+## First Run
+
+Install dependencies:
+
+```bash
+npm install
+```
+
+Generate an accepted baseline artifact:
+
+```bash
+npm run example:baseline
+```
+
+Run the current capture against that baseline:
+
+```bash
+npm run example:artifact
+```
+
+Accept that artifact as the current baseline:
+
+```bash
+npm run example:accept-baseline
+```
+
+Run against the accepted-baseline manifest:
+
+```bash
+npm run example:manifest-run
+```
+
+Run the daily operator path from one benchmark capture:
+
+```bash
+npm run example:daily-run
+```
+
+Or invoke the CLI directly:
+
+```bash
+npx tsx src/cli.ts run examples/cad-campus.current.input.json --baseline artifacts/cad-campus.accepted.json --out artifacts/cad-campus.current.json
+```
+
+Export a Lisp-readable research dataset:
+
+```bash
+npx tsx src/cli.ts export-research artifacts/cad-campus.current.json --out artifacts/cad-campus.current.sexp
+```
+
+Generate a markdown operator report from an artifact:
+
+```bash
+npm run example:report
+```
+
+Run the live browser demo:
+
+```bash
+npm run demo:dev
+```
+
+Run the browser review app:
+
+```bash
+npm run review:dev
+```
+
+See [three-adapter-adoption.md](/Users/s3nik/Desktop/framekeep/docs/three-adapter-adoption.md) for the current `three.js` integration and CI workflow.
+See [benchmark-corpus.md](/Users/s3nik/Desktop/framekeep/docs/benchmark-corpus.md) for the first corpus and first-demo acceptance shape.

@@ -1,0 +1,183 @@
+{
+  "scene": {
+    "id": "campus-bim-review",
+    "name": "Campus BIM Review",
+    "benchmarkTag": "cad-campus-review",
+    "adapter": "three",
+    "narrative": "Large campus review route with layered BIM assets, section planes, and material overrides."
+  },
+  "runtime": {
+    "renderer": "ThreeWebGLRenderer",
+    "api": "webgl",
+    "browser": "Chrome 135",
+    "revision": "design-partner-demo",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "devicePixelRatio": 2,
+    "metadata": {
+      "objectCount": 18423,
+      "meshCount": 9324,
+      "geometryCount": 6821,
+      "materialCount": 418,
+      "textureCount": 225
+    }
+  },
+  "replay": {
+    "checksum": "cad-campus-accepted-v1",
+    "seed": "route-a",
+    "inputTraceId": "route-a-pan-orbit"
+  },
+  "thresholds": {
+    "absoluteMaxMs": {
+      "p95FrameMs": 20,
+      "p99FrameMs": 20.5,
+      "standardDeviationMs": 2.5,
+      "warmColdDeltaMs": 4
+    },
+    "maxRegressionMs": {
+      "p95FrameMs": 1,
+      "p99FrameMs": 1.2,
+      "standardDeviationMs": 0.8,
+      "warmColdDeltaMs": 1.2
+    },
+    "requireChecksumMatch": true
+  },
+  "frames": [
+    {
+      "index": 0,
+      "phase": "cold",
+      "stages": [
+        { "name": "update", "durationMs": 1.9, "budgetMs": 2.3 },
+        { "name": "cull", "durationMs": 2.8, "budgetMs": 3.1 },
+        { "name": "render", "durationMs": 13.1, "budgetMs": 13 },
+        { "name": "gpu-submit", "durationMs": 1.5, "budgetMs": 1.6 }
+      ]
+    },
+    {
+      "index": 1,
+      "phase": "cold",
+      "stages": [
+        { "name": "update", "durationMs": 1.8, "budgetMs": 2.3 },
+        { "name": "cull", "durationMs": 2.6, "budgetMs": 3.1 },
+        { "name": "render", "durationMs": 12.6, "budgetMs": 13 },
+        { "name": "gpu-submit", "durationMs": 1.4, "budgetMs": 1.6 }
+      ]
+    },
+    {
+      "index": 2,
+      "phase": "warm",
+      "stages": [
+        { "name": "update", "durationMs": 1.6, "budgetMs": 2.3 },
+        { "name": "cull", "durationMs": 2.1, "budgetMs": 3.1 },
+        { "name": "render", "durationMs": 11, "budgetMs": 13 },
+        { "name": "gpu-submit", "durationMs": 1.2, "budgetMs": 1.6 }
+      ]
+    },
+    {
+      "index": 3,
+      "phase": "warm",
+      "stages": [
+        { "name": "update", "durationMs": 1.5, "budgetMs": 2.3 },
+        { "name": "cull", "durationMs": 2.2, "budgetMs": 3.1 },
+        { "name": "render", "durationMs": 10.9, "budgetMs": 13 },
+        { "name": "gpu-submit", "durationMs": 1.2, "budgetMs": 1.6 }
+      ]
+    },
+    {
+      "index": 4,
+      "phase": "warm",
+      "stages": [
+        { "name": "update", "durationMs": 1.6, "budgetMs": 2.3 },
+        { "name": "cull", "durationMs": 2.1, "budgetMs": 3.1 },
+        { "name": "render", "durationMs": 10.8, "budgetMs": 13 },
+        { "name": "gpu-submit", "durationMs": 1.2, "budgetMs": 1.6 }
+      ]
+    },
+    {
+      "index": 5,
+      "phase": "warm",
+      "stages": [
+        { "name": "update", "durationMs": 1.5, "budgetMs": 2.3 },
+        { "name": "cull", "durationMs": 2.1, "budgetMs": 3.1 },
+        { "name": "render", "durationMs": 11, "budgetMs": 13 },
+        { "name": "gpu-submit", "durationMs": 1.2, "budgetMs": 1.6 }
+      ]
+    }
+  ],
+  "passes": [
+    {
+      "id": "shadow-map",
+      "label": "Shadow Map",
+      "stage": "render",
+      "dependsOn": [],
+      "averageMs": 2.2,
+      "peakMs": 2.6,
+      "budgetMs": 2.7,
+      "resources": ["shadow-depth"]
+    },
+    {
+      "id": "main-opaque",
+      "label": "Main Opaque",
+      "stage": "render",
+      "dependsOn": ["shadow-map"],
+      "averageMs": 8.9,
+      "peakMs": 9.4,
+      "budgetMs": 9.5,
+      "resources": ["gbuffer-color", "gbuffer-depth"]
+    },
+    {
+      "id": "post-compose",
+      "label": "Post Compose",
+      "stage": "gpu-submit",
+      "dependsOn": ["main-opaque"],
+      "averageMs": 0.9,
+      "peakMs": 1.1,
+      "budgetMs": 1.2,
+      "resources": ["compose-target"]
+    }
+  ],
+  "resources": [
+    {
+      "id": "shadow-depth",
+      "label": "Shadow Depth",
+      "kind": "texture",
+      "ownerPassIds": ["shadow-map"],
+      "createdFrame": 0,
+      "releasedFrame": 5,
+      "expectedLifetime": "transient"
+    },
+    {
+      "id": "gbuffer-color",
+      "label": "GBuffer Color",
+      "kind": "texture",
+      "ownerPassIds": ["main-opaque"],
+      "createdFrame": 0,
+      "releasedFrame": 5,
+      "expectedLifetime": "transient"
+    },
+    {
+      "id": "gbuffer-depth",
+      "label": "GBuffer Depth",
+      "kind": "texture",
+      "ownerPassIds": ["main-opaque"],
+      "createdFrame": 0,
+      "releasedFrame": 5,
+      "expectedLifetime": "transient"
+    },
+    {
+      "id": "compose-target",
+      "label": "Compose Target",
+      "kind": "texture",
+      "ownerPassIds": ["post-compose"],
+      "createdFrame": 0,
+      "releasedFrame": 5,
+      "expectedLifetime": "transient"
+    }
+  ],
+  "notes": [
+    "Current route capture after the latest material override refactor.",
+    "Expected to remain within the accepted baseline regression budget."
+  ]
+}

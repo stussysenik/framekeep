@@ -1,0 +1,57 @@
+{
+  "name": "framekeep",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Performance, replay, and proof lab for serious web 3D.",
+  "type": "module",
+  "bin": {
+    "framekeep": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "default": "./dist/node.js"
+    },
+    "./three": {
+      "types": "./dist/adapter/three.d.ts",
+      "default": "./dist/adapter/three.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check": "tsc -p tsconfig.json --noEmit",
+    "test": "tsx --test src/*.test.ts src/**/*.test.ts",
+    "example:baseline": "tsx src/cli.ts run examples/cad-campus.baseline.input.json --out artifacts/cad-campus.accepted.json",
+    "example:artifact": "tsx src/cli.ts run examples/cad-campus.current.input.json --baseline artifacts/cad-campus.accepted.json --out artifacts/cad-campus.current.json",
+    "example:report": "tsx src/cli.ts report-markdown artifacts/cad-campus.current.json --out artifacts/cad-campus.current.md --include-capture-summary",
+    "example:research": "tsx src/cli.ts export-research artifacts/cad-campus.current.json --out artifacts/cad-campus.current.sexp",
+    "example:accept-baseline": "tsx src/cli.ts accept-baseline artifacts/cad-campus.accepted.json --manifest baselines/manifest.json --copy-to baselines/artifacts --accepted-at 2026-04-01T20:00:00.000Z --revision initial-corpus",
+    "example:manifest-run": "tsx src/cli.ts run examples/cad-campus.current.input.json --manifest baselines/manifest.json --out artifacts/cad-campus.manifest-run.json",
+    "example:daily-run": "tsx src/cli.ts run examples/cad-campus.current.input.json --manifest baselines/manifest.json --out artifacts/cad-campus.daily-run.json --report-markdown-out artifacts/cad-campus.daily-run.md --research-out artifacts/cad-campus.daily-run.sexp --include-capture-summary",
+    "demo:dev": "vite --config apps/demo-three/vite.config.ts",
+    "demo:build": "vite build --config apps/demo-three/vite.config.ts",
+    "demo:typecheck": "tsc -p apps/demo-three/tsconfig.json --noEmit",
+    "review:dev": "vite --config apps/review/vite.config.ts",
+    "review:build": "vite build --config apps/review/vite.config.ts",
+    "review:typecheck": "tsc -p apps/review/tsconfig.json --noEmit",
+    "research:summary": "sbcl --script research/common-lisp/run.lisp artifacts/cad-campus.current.sexp"
+  },
+  "peerDependencies": {
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.6.0",
+    "@types/three": "^0.180.0",
+    "three": "^0.180.0",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.3",
+    "vite": "^7.1.10"
+  }
+}

@@ -1,0 +1,132 @@
+{
+  "schemaVersion": "framekeep.corpus.v1",
+  "corpusName": "Framekeep Benchmark Corpus",
+  "purpose": "Define the first benchmark scene categories, the first demonstration, and the report expectations that make Framekeep useful in daily work.",
+  "sceneCategories": [
+    {
+      "id": "campus-bim-review",
+      "name": "Campus BIM Review",
+      "priority": "primary",
+      "narrative": "A heavy campus review route with layered BIM assets, section planes, and material overrides that needs reliable tail latency and replayable evidence.",
+      "sceneClass": "cad-bim-review",
+      "benchmarkTag": "cad-campus-review",
+      "userOutcome": "Graphics engineers can prove a campus route stayed within budget after geometry or material changes.",
+      "reportExpectations": [
+        "p50-p95-p99-distribution",
+        "warm-cold-variance",
+        "baseline-comparison",
+        "pass-graph-inspection",
+        "resource-lifetime-diagnosis",
+        "ci-gateability"
+      ],
+      "notes": [
+        "This is the first adapter benchmark and the first report family the project should refine.",
+        "It maps directly to the current demo and baseline artifacts in the repository."
+      ]
+    },
+    {
+      "id": "operations-twin",
+      "name": "Operations Twin",
+      "priority": "primary",
+      "narrative": "An operations-style route used to review dense scene updates during incident response or change control.",
+      "sceneClass": "digital-twin-operations",
+      "benchmarkTag": "ops-twin-route",
+      "userOutcome": "Platform engineers can spot regressions and resource leaks before the run becomes user-visible.",
+      "reportExpectations": [
+        "p50-p95-p99-distribution",
+        "baseline-comparison",
+        "pass-graph-inspection",
+        "resource-lifetime-diagnosis",
+        "ci-gateability"
+      ],
+      "notes": [
+        "This category is intended to look like the day-2 operator workflow, not a showcase demo."
+      ]
+    },
+    {
+      "id": "simulation-training",
+      "name": "Simulation Training",
+      "priority": "secondary",
+      "narrative": "A repeatable simulation player where warm and cold behavior must remain stable enough to trust recorded runs.",
+      "sceneClass": "training-simulation",
+      "benchmarkTag": "sim-training-route",
+      "userOutcome": "Simulation engineers can compare route stability across builds without rewriting their scene model.",
+      "reportExpectations": [
+        "p50-p95-p99-distribution",
+        "warm-cold-variance",
+        "baseline-comparison",
+        "ci-gateability"
+      ],
+      "notes": [
+        "This is a candidate for later expansion once the first adapter path is stable."
+      ]
+    },
+    {
+      "id": "scientific-visualization",
+      "name": "Scientific Visualization",
+      "priority": "research",
+      "narrative": "A large visualization scene where replay and resource accounting matter more than feature breadth.",
+      "sceneClass": "scientific-visualization",
+      "benchmarkTag": "viz-science-route",
+      "userOutcome": "Researchers can trust that performance changes are real before they spend time on remediation.",
+      "reportExpectations": [
+        "p50-p95-p99-distribution",
+        "baseline-comparison",
+        "pass-graph-inspection",
+        "resource-lifetime-diagnosis"
+      ],
+      "notes": [
+        "This category helps Framekeep stay grounded in serious browser 3D rather than only CAD/BIM."
+      ]
+    }
+  ],
+  "targetUsers": [
+    {
+      "role": "graphics engineer",
+      "painPoint": "Cannot tell whether a frame spike is real, repeatable, or just warmup noise.",
+      "whyFramekeepHelps": "It turns runs into proof artifacts with baseline comparison and inspection."
+    },
+    {
+      "role": "technical artist",
+      "painPoint": "Scene changes affect timing and resource behavior but there is no reliable review surface.",
+      "whyFramekeepHelps": "It links pass graphs and resource context back to the route they changed."
+    },
+    {
+      "role": "platform engineer",
+      "painPoint": "CI failures are hard to interpret without a structured replay and proof trail.",
+      "whyFramekeepHelps": "It gates regressions and exposes the exact data needed for triage."
+    }
+  ],
+  "firstDemonstration": {
+    "sceneId": "campus-bim-review",
+    "artifactId": "campus-bim-review@2026-04-01T16:09:32.326Z",
+    "routeName": "campus-review-route-a",
+    "status": "accepted",
+    "userWorkflow": "capture -> accept baseline -> run manifest-backed comparison -> inspect pass graph and resources -> export research summary",
+    "successCriteria": [
+      "The demo route can be captured without rewriting the scene model.",
+      "The accepted baseline manifest can be used for later comparisons.",
+      "The resulting report shows p50, p95, p99, warm/cold delta, pass dependencies, and resource lifetime context.",
+      "The same artifact can be exported to the Common Lisp research layer."
+    ],
+    "reportContents": [
+      "proof summary with distribution metrics",
+      "baseline comparison with deltas",
+      "pass graph with dependency edges",
+      "resource ownership and lifetime view",
+      "inspection findings with links back to pass and resource context"
+    ]
+  },
+  "reportExpectations": [
+    "p50-p95-p99-distribution",
+    "warm-cold-variance",
+    "baseline-comparison",
+    "pass-graph-inspection",
+    "resource-lifetime-diagnosis",
+    "ci-gateability"
+  ],
+  "notes": [
+    "This corpus is intentionally small and biased toward the first real user pain rather than broad scene taxonomy.",
+    "The first demonstration is tied to the current benchmark artifact family already present in the repository."
+  ]
+}

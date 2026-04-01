@@ -1,0 +1,12 @@
+schema: spec-driven
+
+rules:
+  proposal:
+    - Keep the wedge narrower than the ambition
+    - State the user pain and benchmark obligation before the architecture
+  design:
+    - Prefer bridges and adapters before replacement runtimes
+    - Require numerical proof for performance-sensitive claims
+  tasks:
+    - Tie each implementation slice to a benchmark, replay artifact, or proof gate
+    - Prefer the smallest empowered milestone with user-visible leverage

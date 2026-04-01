@@ -1,0 +1,369 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { buildBenchmarkArtifact } from "./domain/artifact.js";
+import { isBaselineManifest } from "./domain/baselines.js";
+import { runCli } from "./cli.js";
+import type { BenchmarkArtifact, BenchmarkRunInput } from "./domain/types.js";
+
+test("runCli writes an artifact and returns success for a passing run", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "framekeep-cli-"));
+  const inputPath = join(directory, "input.json");
+  const outputPath = join(directory, "artifact.json");
+  const messages: string[] = [];
+
+  await writeFile(inputPath, `${JSON.stringify(buildPassingInput(), null, 2)}\n`, "utf8");
+
+  const exitCode = await runCli(["run", inputPath, "--out", outputPath], {
+    stdout(message) {
+      messages.push(message);
+    },
+    stderr(message) {
+      messages.push(message);
+    }
+  });
+
+  const rawArtifact = await readFile(outputPath, "utf8");
+  const artifact = JSON.parse(rawArtifact) as BenchmarkArtifact;
+
+  assert.equal(exitCode, 0);
+  assert.equal(artifact.schemaVersion, "framekeep.run.v1");
+  assert.equal(messages.some((message) => message.includes("proof: all configured checks passed")), true);
+});
+
+test("runCli returns failure for a regression against an accepted baseline", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "framekeep-cli-"));
+  const baselinePath = join(directory, "baseline.json");
+  const inputPath = join(directory, "input.json");
+  const outputPath = join(directory, "artifact.json");
+  const messages: string[] = [];
+
+  const baseline = buildBenchmarkArtifact(buildPassingInput(), {
+    createdAt: "2026-04-01T15:00:00.000Z"
+  });
+
+  await writeFile(baselinePath, `${JSON.stringify(baseline, null, 2)}\n`, "utf8");
+  await writeFile(inputPath, `${JSON.stringify(buildFailingInput(), null, 2)}\n`, "utf8");
+
+  const exitCode = await runCli(
+    ["run", inputPath, "--baseline", baselinePath, "--out", outputPath],
+    {
+      stdout(message) {
+        messages.push(message);
+      },
+      stderr(message) {
+        messages.push(message);
+      }
+    }
+  );
+
+  assert.equal(exitCode, 1);
+  assert.equal(messages.some((message) => message.includes("fail:")), true);
+});
+
+test("runCli can emit bundled operator outputs during a benchmark run", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "framekeep-cli-"));
+  const inputPath = join(directory, "input.json");
+  const outputPath = join(directory, "artifact.json");
+  const reportPath = join(directory, "artifact.md");
+  const researchPath = join(directory, "artifact.sexp");
+  const messages: string[] = [];
+
+  await writeFile(inputPath, `${JSON.stringify(buildPassingInput(), null, 2)}\n`, "utf8");
+
+  const exitCode = await runCli(
+    [
+      "run",
+      inputPath,
+      "--out",
+      outputPath,
+      "--report-markdown-out",
+      reportPath,
+      "--research-out",
+      researchPath,
+      "--include-capture-summary"
+    ],
+    {
+      stdout(message) {
+        messages.push(message);
+      },
+      stderr(message) {
+        messages.push(message);
+      }
+    }
+  );
+
+  const report = await readFile(reportPath, "utf8");
+  const researchExport = await readFile(researchPath, "utf8");
+
+  assert.equal(exitCode, 0);
+  assert.match(report, /^# Framekeep Report: Campus Review/m);
+  assert.match(report, /## Capture Summary/);
+  assert.match(researchExport, /\(:schema-version "framekeep\.research\.v1"/);
+  assert.equal(messages.some((message) => message.includes("markdown report:")), true);
+  assert.equal(messages.some((message) => message.includes("research export:")), true);
+});
+
+test("runCli exports a Lisp-readable research dataset from an artifact", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "framekeep-cli-"));
+  const artifactPath = join(directory, "artifact.json");
+  const outputPath = join(directory, "artifact.sexp");
+  const messages: string[] = [];
+
+  const artifact = buildBenchmarkArtifact(buildPassingInput(), {
+    createdAt: "2026-04-01T19:00:00.000Z"
+  });
+
+  await writeFile(artifactPath, `${JSON.stringify(artifact, null, 2)}\n`, "utf8");
+
+  const exitCode = await runCli(["export-research", artifactPath, "--out", outputPath], {
+    stdout(message) {
+      messages.push(message);
+    },
+    stderr(message) {
+      messages.push(message);
+    }
+  });
+
+  const researchExport = await readFile(outputPath, "utf8");
+
+  assert.equal(exitCode, 0);
+  assert.match(researchExport, /\(:schema-version "framekeep\.research\.v1"/);
+  assert.equal(messages.some((message) => message.includes("research export:")), true);
+});
+
+test("runCli writes a markdown report for an artifact", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "framekeep-cli-"));
+  const artifactPath = join(directory, "artifact.json");
+  const outputPath = join(directory, "artifact.md");
+  const messages: string[] = [];
+
+  const artifact = buildBenchmarkArtifact(buildPassingInput(), {
+    createdAt: "2026-04-01T19:00:00.000Z"
+  });
+
+  await writeFile(artifactPath, `${JSON.stringify(artifact, null, 2)}\n`, "utf8");
+
+  const exitCode = await runCli(
+    ["report-markdown", artifactPath, "--out", outputPath, "--include-capture-summary"],
+    {
+      stdout(message) {
+        messages.push(message);
+      },
+      stderr(message) {
+        messages.push(message);
+      }
+    }
+  );
+
+  const report = await readFile(outputPath, "utf8");
+
+  assert.equal(exitCode, 0);
+  assert.match(report, /^# Framekeep Report: Campus Review/m);
+  assert.match(report, /## Capture Summary/);
+  assert.equal(messages.some((message) => message.includes("markdown report:")), true);
+});
+
+test("runCli accepts a baseline artifact into a manifest", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "framekeep-cli-"));
+  const artifactPath = join(directory, "artifact.json");
+  const manifestPath = join(directory, "baselines", "manifest.json");
+  const storageDirectory = join(directory, "baselines", "artifacts");
+  const messages: string[] = [];
+
+  const artifact = buildBenchmarkArtifact(buildPassingInput(), {
+    createdAt: "2026-04-01T19:00:00.000Z"
+  });
+
+  await writeFile(artifactPath, `${JSON.stringify(artifact, null, 2)}\n`, "utf8");
+
+  const exitCode = await runCli(
+    [
+      "accept-baseline",
+      artifactPath,
+      "--manifest",
+      manifestPath,
+      "--copy-to",
+      storageDirectory,
+      "--accepted-at",
+      "2026-04-01T19:10:00.000Z",
+      "--revision",
+      "baseline-r1"
+    ],
+    {
+      stdout(message) {
+        messages.push(message);
+      },
+      stderr(message) {
+        messages.push(message);
+      }
+    }
+  );
+
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as unknown;
+
+  assert.equal(exitCode, 0);
+  assert.equal(isBaselineManifest(manifest), true);
+  if (isBaselineManifest(manifest)) {
+    assert.equal(manifest.entries.length, 1);
+    assert.equal(manifest.entries[0]?.revision, "baseline-r1");
+    assert.match(manifest.entries[0]?.artifactPath ?? "", /artifacts\/campus-review\//);
+  }
+  assert.equal(messages.some((message) => message.includes("accepted baseline:")), true);
+});
+
+test("runCli uses a manifest-backed accepted baseline when evaluating a run", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "framekeep-cli-"));
+  const baselineArtifactPath = join(directory, "baseline-artifact.json");
+  const inputPath = join(directory, "input.json");
+  const manifestPath = join(directory, "baselines", "manifest.json");
+  const storageDirectory = join(directory, "baselines", "artifacts");
+  const outputPath = join(directory, "artifact.json");
+  const messages: string[] = [];
+
+  const baselineArtifact = buildBenchmarkArtifact(buildPassingInput(), {
+    createdAt: "2026-04-01T19:00:00.000Z"
+  });
+
+  await writeFile(
+    baselineArtifactPath,
+    `${JSON.stringify(baselineArtifact, null, 2)}\n`,
+    "utf8"
+  );
+
+  await runCli(
+    [
+      "accept-baseline",
+      baselineArtifactPath,
+      "--manifest",
+      manifestPath,
+      "--copy-to",
+      storageDirectory,
+      "--accepted-at",
+      "2026-04-01T19:10:00.000Z"
+    ],
+    {
+      stdout() {},
+      stderr() {}
+    }
+  );
+
+  await writeFile(inputPath, `${JSON.stringify(buildFailingInput(), null, 2)}\n`, "utf8");
+
+  const exitCode = await runCli(
+    ["run", inputPath, "--manifest", manifestPath, "--out", outputPath],
+    {
+      stdout(message) {
+        messages.push(message);
+      },
+      stderr(message) {
+        messages.push(message);
+      }
+    }
+  );
+
+  assert.equal(exitCode, 1);
+  assert.equal(
+    messages.some((message) => message.includes("using accepted baseline")),
+    true
+  );
+  assert.equal(messages.some((message) => message.includes("fail:")), true);
+});
+
+function buildPassingInput(): BenchmarkRunInput {
+  return {
+    scene: {
+      id: "campus-review",
+      name: "Campus Review",
+      benchmarkTag: "cad-campus-review",
+      adapter: "three"
+    },
+    runtime: {
+      renderer: "ThreeRenderer",
+      api: "webgl",
+      browser: "Chrome 135"
+    },
+    replay: {
+      checksum: "accepted-checksum"
+    },
+    thresholds: {
+      absoluteMaxMs: {
+        p95FrameMs: 20,
+        p99FrameMs: 20.5,
+        standardDeviationMs: 2.5,
+        warmColdDeltaMs: 4
+      },
+      maxRegressionMs: {
+        p95FrameMs: 0.8,
+        p99FrameMs: 1,
+        warmColdDeltaMs: 1.2
+      },
+      requireChecksumMatch: true
+    },
+    frames: [
+      makeFrame(0, "cold", [1.8, 2.4, 13.5, 1.2]),
+      makeFrame(1, "cold", [1.7, 2.3, 12.9, 1.2]),
+      makeFrame(2, "warm", [1.5, 1.9, 10.7, 1.1]),
+      makeFrame(3, "warm", [1.4, 2.0, 10.8, 1.2]),
+      makeFrame(4, "warm", [1.4, 1.9, 10.7, 1.1]),
+      makeFrame(5, "warm", [1.5, 2.0, 10.8, 1.1])
+    ],
+    passes: [
+      {
+        id: "main-opaque",
+        label: "Main Opaque",
+        stage: "render",
+        dependsOn: [],
+        averageMs: 8.6,
+        peakMs: 9.2,
+        budgetMs: 9.5,
+        resources: ["gbuffer-color"]
+      }
+    ],
+    resources: [
+      {
+        id: "gbuffer-color",
+        label: "GBuffer Color",
+        kind: "texture",
+        ownerPassIds: ["main-opaque"],
+        createdFrame: 0,
+        releasedFrame: 5,
+        expectedLifetime: "transient"
+      }
+    ]
+  };
+}
+
+function buildFailingInput(): BenchmarkRunInput {
+  return {
+    ...buildPassingInput(),
+    frames: [
+      makeFrame(0, "cold", [2.0, 2.8, 15.4, 1.4]),
+      makeFrame(1, "cold", [1.9, 2.6, 14.8, 1.3]),
+      makeFrame(2, "warm", [1.6, 2.1, 11.8, 1.2]),
+      makeFrame(3, "warm", [1.6, 2.2, 11.9, 1.2]),
+      makeFrame(4, "warm", [1.5, 2.1, 11.8, 1.2]),
+      makeFrame(5, "warm", [1.6, 2.1, 11.9, 1.3])
+    ]
+  };
+}
+
+function makeFrame(
+  index: number,
+  phase: "cold" | "warm",
+  durations: [number, number, number, number]
+) {
+  return {
+    index,
+    phase,
+    stages: [
+      { name: "update", durationMs: durations[0], budgetMs: 2.4 },
+      { name: "cull", durationMs: durations[1], budgetMs: 2.8 },
+      { name: "render", durationMs: durations[2], budgetMs: 12.2 },
+      { name: "gpu-submit", durationMs: durations[3], budgetMs: 1.5 }
+    ]
+  };
+}
