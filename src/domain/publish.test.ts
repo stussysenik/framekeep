@@ -31,6 +31,9 @@ test("buildPublishedReviewOutputs creates a stable publish manifest and review U
   );
   assert.equal(outputs.manifest.metadata.includedComparisonArtifact, true);
   assert.equal(outputs.manifest.metadata.includesCaptureSummary, true);
+  assert.equal(outputs.manifest.scene.name, "Campus Review");
+  assert.equal(outputs.manifest.summary.proofStatus, "pass");
+  assert.equal(outputs.manifest.summary.frameCount, 2);
   assert.equal(outputs.manifest.urls.artifact, "/artifacts/cad-campus/daily-run/artifact.json");
   assert.equal(
     outputs.manifest.urls.reviewBundle,
@@ -58,6 +61,7 @@ test("buildPublishedReviewOutputs normalizes the publish base path and uses the 
   );
   assert.equal(outputs.manifest.metadata.includedComparisonArtifact, false);
   assert.equal(outputs.manifest.metadata.includesCaptureSummary, false);
+  assert.equal(outputs.manifest.summary.findingCount, 1);
   assert.equal(outputs.manifest.urls.markdownReport, "/published/campus-review/report.md");
 });
 

@@ -9,6 +9,11 @@ import {
   resolveBaselineManifestEntry,
   upsertBaselineManifestEntry
 } from "./domain/baselines.js";
+import {
+  buildPublishedReviewIndex,
+  renderPublishedReviewIndexHtml
+} from "./domain/publish-index.js";
+import { loadPublishedReviewManifests } from "./domain/publish-index.node.js";
 import { buildPublishedReviewOutputs } from "./domain/publish.js";
 import { buildArtifactId } from "./domain/proof.js";
 import { buildArtifactMarkdownReport } from "./domain/report.js";
@@ -43,6 +48,10 @@ export async function runCli(argv: string[], io: CliIO = defaultCliIO): Promise<
 
   if (command === "accept-baseline") {
     return acceptBaselineCommand(rest, io);
+  }
+
+  if (command === "publish-index") {
+    return publishIndexCommand(rest, io);
   }
 
   io.stderr(`Unknown command: ${command}`);
@@ -289,6 +298,38 @@ async function acceptBaselineCommand(argv: string[], io: CliIO): Promise<number>
   return 0;
 }
 
+async function publishIndexCommand(argv: string[], io: CliIO): Promise<number> {
+  const parsed = parsePublishIndexArguments(argv);
+
+  if ("error" in parsed) {
+    io.stderr(parsed.error);
+    io.stderr(renderHelp());
+    return 1;
+  }
+
+  const rootDirectory = resolve(parsed.rootDirectory);
+  const loadedManifests = await loadPublishedReviewManifests(rootDirectory);
+  if (loadedManifests.length === 0) {
+    io.stderr(`No published review manifests found under ${rootDirectory}.`);
+    return 1;
+  }
+
+  const index = buildPublishedReviewIndex(loadedManifests, {
+    ...(parsed.rootLabel ? { rootLabel: parsed.rootLabel } : {})
+  });
+  const outputPath = resolve(parsed.outputPath ?? join(rootDirectory, "review-index.json"));
+  const htmlOutputPath = resolve(parsed.htmlOutputPath ?? join(rootDirectory, "index.html"));
+
+  await mkdir(dirname(outputPath), { recursive: true });
+  await writeFile(outputPath, `${JSON.stringify(index, null, 2)}\n`, "utf8");
+  await mkdir(dirname(htmlOutputPath), { recursive: true });
+  await writeFile(htmlOutputPath, renderPublishedReviewIndexHtml(index), "utf8");
+
+  io.stdout(`review index: ${outputPath}`);
+  io.stdout(`review catalog: ${htmlOutputPath}`);
+  return 0;
+}
+
 function parseRunArguments(argv: string[]):
   | {
       inputPath: string;
@@ -459,6 +500,56 @@ function parseRunArguments(argv: string[]):
     publishBasePath: publishBasePath ?? "",
     ...(reviewAppPath ? { reviewAppPath } : {}),
     includeCaptureSummary
+  };
+}
+
+function parsePublishIndexArguments(argv: string[]):
+  | {
+      rootDirectory: string;
+      outputPath?: string;
+      htmlOutputPath?: string;
+      rootLabel?: string;
+    }
+  | { error: string } {
+  const [rootDirectory, ...rest] = argv;
+
+  if (!rootDirectory) {
+    return { error: "Missing published review root directory." };
+  }
+
+  let outputPath: string | undefined;
+  let htmlOutputPath: string | undefined;
+  let rootLabel: string | undefined;
+
+  for (let index = 0; index < rest.length; index += 1) {
+    const argument = rest[index];
+    const next = rest[index + 1];
+
+    if (argument === "--out" || argument === "--html-out" || argument === "--root-label") {
+      if (!next) {
+        return { error: `Missing value after ${argument}.` };
+      }
+
+      if (argument === "--out") {
+        outputPath = next;
+      } else if (argument === "--html-out") {
+        htmlOutputPath = next;
+      } else {
+        rootLabel = next;
+      }
+
+      index += 1;
+      continue;
+    }
+
+    return { error: `Unknown argument: ${argument}` };
+  }
+
+  return {
+    rootDirectory,
+    ...(outputPath ? { outputPath } : {}),
+    ...(htmlOutputPath ? { htmlOutputPath } : {}),
+    ...(rootLabel ? { rootLabel } : {})
   };
 }
 
@@ -739,6 +830,8 @@ function renderHelp(): string {
     "    [--report-markdown-out <report.md>] [--research-out <artifact.sexp>] [--review-bundle-out <bundle.json>]",
     "    [--publish-dir <dir> --publish-base-path <site-path> [--review-app-path <path>]]",
     "    [--include-capture-summary]",
+    "  framekeep publish-index <published-root-dir> [--out <index.json>] [--html-out <index.html>]",
+    "    [--root-label <label>]",
     "  framekeep export-research <artifact.json> [--out <artifact.sexp>]",
     "  framekeep report-markdown <artifact.json> [--out <report.md>] [--include-capture-summary]",
     "  framekeep accept-baseline <artifact.json> [--manifest <manifest.json>] [--copy-to <dir>]",
@@ -747,6 +840,7 @@ function renderHelp(): string {
     "evaluates proof thresholds, and writes a stable JSON artifact for local review or CI.",
     "It can also emit a Markdown operator report, Lisp-readable research export, self-contained review bundle,",
     "and a publish-ready review directory from the same run.",
+    "The publish-index command scans published review directories and emits static JSON and HTML catalogs.",
     "The export-research command turns an artifact into a Lisp-readable S-expression dataset.",
     "The report-markdown command turns an artifact into a review-friendly Markdown report.",
     "The accept-baseline command stores an artifact in the accepted-baseline manifest for later runs."

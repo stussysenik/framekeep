@@ -4,6 +4,14 @@ import { buildReviewBundle } from "./review-bundle.js";
 import { serializeArtifactForResearch } from "./research.js";
 import type { BenchmarkArtifact } from "./types.js";
 
+export interface PublishedReviewSummary {
+  proofStatus: BenchmarkArtifact["proof"]["status"];
+  frameCount: number;
+  p95FrameMs: number;
+  p99FrameMs: number;
+  findingCount: number;
+}
+
 export interface PublishedReviewLayout {
   artifact: string;
   reviewBundle: string;
@@ -18,6 +26,7 @@ export interface PublishedReviewManifest {
   createdAt: string;
   scene: {
     id: string;
+    name: string;
     benchmarkTag: string;
   };
   metadata: {
@@ -26,6 +35,7 @@ export interface PublishedReviewManifest {
     includedComparisonArtifact: boolean;
     includesCaptureSummary: boolean;
   };
+  summary: PublishedReviewSummary;
   files: PublishedReviewLayout;
   urls: {
     artifact: string;
@@ -94,6 +104,7 @@ export function buildPublishedReviewOutputs(
       createdAt,
       scene: {
         id: primaryArtifact.scene.id,
+        name: primaryArtifact.scene.name,
         benchmarkTag: primaryArtifact.scene.benchmarkTag
       },
       metadata: {
@@ -104,6 +115,7 @@ export function buildPublishedReviewOutputs(
         includedComparisonArtifact: options.comparisonArtifact !== undefined,
         includesCaptureSummary: options.includeCaptureSummary === true
       },
+      summary: buildPublishedReviewSummary(primaryArtifact),
       files: layout,
       urls: {
         artifact: artifactUrl,
@@ -123,6 +135,18 @@ export function buildPublishedReviewOutputs(
   };
 }
 
+export function buildPublishedReviewSummary(
+  artifact: BenchmarkArtifact
+): PublishedReviewSummary {
+  return {
+    proofStatus: artifact.proof.status,
+    frameCount: artifact.metrics.frameCount,
+    p95FrameMs: artifact.metrics.p95FrameMs,
+    p99FrameMs: artifact.metrics.p99FrameMs,
+    findingCount: artifact.inspection.findings.length
+  };
+}
+
 export function buildPublishedAssetUrl(basePath: string, assetName: string): string {
   const normalizedBasePath = normalizeSitePath(basePath);
   return normalizedBasePath === "/" ? `/${assetName}` : `${normalizedBasePath}/${assetName}`;
@@ -132,6 +156,84 @@ export function buildReviewUrl(reviewAppPath: string | undefined, primaryDocumen
   const reviewPath = normalizeReviewAppPath(reviewAppPath);
   const separator = reviewPath.includes("?") ? "&" : "?";
   return `${reviewPath}${separator}primary=${encodeURIComponent(primaryDocumentUrl)}`;
+}
+
+export function isPublishedReviewManifest(value: unknown): value is PublishedReviewManifest {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    (value as { schemaVersion?: unknown }).schemaVersion === "framekeep.review-publish.v1" &&
+    typeof (value as { createdAt?: unknown }).createdAt === "string" &&
+    hasPublishedReviewScene((value as { scene?: unknown }).scene) &&
+    hasPublishedReviewMetadata((value as { metadata?: unknown }).metadata) &&
+    hasPublishedReviewSummary((value as { summary?: unknown }).summary) &&
+    hasPublishedReviewLayout((value as { files?: unknown }).files) &&
+    hasPublishedReviewUrls((value as { urls?: unknown }).urls)
+  );
+}
+
+function hasPublishedReviewScene(value: unknown): value is PublishedReviewManifest["scene"] {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as { id?: unknown }).id === "string" &&
+    typeof (value as { name?: unknown }).name === "string" &&
+    typeof (value as { benchmarkTag?: unknown }).benchmarkTag === "string"
+  );
+}
+
+function hasPublishedReviewMetadata(
+  value: unknown
+): value is PublishedReviewManifest["metadata"] {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as { primaryArtifactId?: unknown }).primaryArtifactId === "string" &&
+    (!("comparisonArtifactId" in value) ||
+      (value as { comparisonArtifactId?: unknown }).comparisonArtifactId === undefined ||
+      typeof (value as { comparisonArtifactId?: unknown }).comparisonArtifactId === "string") &&
+    typeof (value as { includedComparisonArtifact?: unknown }).includedComparisonArtifact ===
+      "boolean" &&
+    typeof (value as { includesCaptureSummary?: unknown }).includesCaptureSummary === "boolean"
+  );
+}
+
+function hasPublishedReviewSummary(value: unknown): value is PublishedReviewSummary {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    ((value as { proofStatus?: unknown }).proofStatus === "pass" ||
+      (value as { proofStatus?: unknown }).proofStatus === "fail") &&
+    typeof (value as { frameCount?: unknown }).frameCount === "number" &&
+    typeof (value as { p95FrameMs?: unknown }).p95FrameMs === "number" &&
+    typeof (value as { p99FrameMs?: unknown }).p99FrameMs === "number" &&
+    typeof (value as { findingCount?: unknown }).findingCount === "number"
+  );
+}
+
+function hasPublishedReviewLayout(value: unknown): value is PublishedReviewLayout {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as { artifact?: unknown }).artifact === "string" &&
+    typeof (value as { reviewBundle?: unknown }).reviewBundle === "string" &&
+    typeof (value as { markdownReport?: unknown }).markdownReport === "string" &&
+    typeof (value as { researchExport?: unknown }).researchExport === "string" &&
+    typeof (value as { manifest?: unknown }).manifest === "string" &&
+    typeof (value as { reviewUrl?: unknown }).reviewUrl === "string"
+  );
+}
+
+function hasPublishedReviewUrls(value: unknown): value is PublishedReviewManifest["urls"] {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as { artifact?: unknown }).artifact === "string" &&
+    typeof (value as { reviewBundle?: unknown }).reviewBundle === "string" &&
+    typeof (value as { markdownReport?: unknown }).markdownReport === "string" &&
+    typeof (value as { researchExport?: unknown }).researchExport === "string" &&
+    typeof (value as { review?: unknown }).review === "string"
+  );
 }
 
 function normalizeSitePath(value: string): string {

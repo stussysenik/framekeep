@@ -11,13 +11,25 @@ export { buildArtifactMarkdownReport } from "./domain/report.js";
 export {
   buildPublishedAssetUrl,
   buildPublishedReviewOutputs,
-  buildReviewUrl
+  buildPublishedReviewSummary,
+  buildReviewUrl,
+  isPublishedReviewManifest
 } from "./domain/publish.js";
 export type {
   PublishedReviewLayout,
   PublishedReviewManifest,
-  PublishedReviewOutputs
+  PublishedReviewOutputs,
+  PublishedReviewSummary
 } from "./domain/publish.js";
+export {
+  buildPublishedReviewIndex,
+  renderPublishedReviewIndexHtml
+} from "./domain/publish-index.js";
+export type {
+  LoadedPublishedReviewManifest,
+  PublishedReviewIndex,
+  PublishedReviewIndexEntry
+} from "./domain/publish-index.js";
 export { buildReviewBundle, isReviewBundle } from "./domain/review-bundle.js";
 export {
   buildReviewPassGraph,

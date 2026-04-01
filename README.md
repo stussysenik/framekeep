@@ -116,6 +116,14 @@ npm run example:publish-review
 
 That publish directory includes `artifact.json`, `review-bundle.json`, `report.md`, `research.sexp`, `review-manifest.json`, and `review-url.txt`.
 
+Build a static catalog over all published review directories:
+
+```bash
+npm run example:publish-index
+```
+
+That emits `artifacts/published/review-index.json` and `artifacts/published/index.html` so multiple published runs can be browsed from one static artifact root.
+
 Or invoke the CLI directly:
 
 ```bash
@@ -160,6 +168,7 @@ You can also open the review app against same-origin JSON URLs for CI artifact b
 The `primary` and `comparison` query parameters can point at either a raw artifact JSON or a review bundle JSON, which makes it easy to share a link instead of a local file.
 
 When you use the publish workflow, the generated `review-url.txt` already contains the same-origin review link for the published `review-bundle.json`.
+The publish-index workflow builds a browsable catalog over those published directories without introducing a backend.
 
 See [three-adapter-adoption.md](/Users/s3nik/Desktop/framekeep/docs/three-adapter-adoption.md) for the current `three.js` integration and CI workflow.
 See [benchmark-corpus.md](/Users/s3nik/Desktop/framekeep/docs/benchmark-corpus.md) for the first corpus and first-demo acceptance shape.

@@ -1,11 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { buildBenchmarkArtifact } from "./domain/artifact.js";
 import { isBaselineManifest } from "./domain/baselines.js";
+import { buildPublishedReviewOutputs } from "./domain/publish.js";
+import type { PublishedReviewIndex } from "./domain/publish-index.js";
 import type { PublishedReviewManifest } from "./domain/publish.js";
 import { isReviewBundle } from "./domain/review-bundle.js";
 import { runCli } from "./cli.js";
@@ -237,6 +239,82 @@ test("runCli can publish a stable review directory from the same run", async () 
   assert.equal(messages.some((message) => message.includes("review url:")), true);
 });
 
+test("runCli can build a static index for published review directories", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "framekeep-cli-"));
+  const publishRoot = join(directory, "published");
+  const jsonOutputPath = join(publishRoot, "review-index.json");
+  const htmlOutputPath = join(publishRoot, "index.html");
+  const messages: string[] = [];
+
+  await writePublishedReviewDirectory(
+    publishRoot,
+    "run-a",
+    "/artifacts/published/run-a",
+    "older",
+    "2026-04-02T09:00:00.000Z",
+    "2026-04-02T09:05:00.000Z"
+  );
+  await writePublishedReviewDirectory(
+    publishRoot,
+    "run-b",
+    "/artifacts/published/run-b",
+    "newer",
+    "2026-04-02T10:00:00.000Z",
+    "2026-04-02T10:05:00.000Z"
+  );
+
+  const exitCode = await runCli(
+    ["publish-index", publishRoot, "--out", jsonOutputPath, "--html-out", htmlOutputPath],
+    {
+      stdout(message) {
+        messages.push(message);
+      },
+      stderr(message) {
+        messages.push(message);
+      }
+    }
+  );
+
+  const index = JSON.parse(await readFile(jsonOutputPath, "utf8")) as PublishedReviewIndex;
+  const html = await readFile(htmlOutputPath, "utf8");
+
+  assert.equal(exitCode, 0);
+  assert.equal(index.schemaVersion, "framekeep.review-publish-index.v1");
+  assert.equal(index.entryCount, 2);
+  assert.equal(index.entries[0]?.publishedPath, "run-b");
+  assert.equal(
+    index.entries[0]?.urls.review,
+    "/review/?primary=%2Fartifacts%2Fpublished%2Frun-b%2Freview-bundle.json"
+  );
+  assert.match(html, /Framekeep Published Reviews/);
+  assert.match(html, /Open Review/);
+  assert.equal(messages.some((message) => message.includes("review index:")), true);
+  assert.equal(messages.some((message) => message.includes("review catalog:")), true);
+});
+
+test("runCli publish-index returns a clear error when no manifests are found", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "framekeep-cli-"));
+  const publishRoot = join(directory, "published");
+  const messages: string[] = [];
+
+  await mkdir(publishRoot, { recursive: true });
+
+  const exitCode = await runCli(["publish-index", publishRoot], {
+    stdout(message) {
+      messages.push(message);
+    },
+    stderr(message) {
+      messages.push(message);
+    }
+  });
+
+  assert.equal(exitCode, 1);
+  assert.equal(
+    messages.some((message) => message.includes("No published review manifests found")),
+    true
+  );
+});
+
 test("runCli exports a Lisp-readable research dataset from an artifact", async () => {
   const directory = await mkdtemp(join(tmpdir(), "framekeep-cli-"));
   const artifactPath = join(directory, "artifact.json");
@@ -465,6 +543,77 @@ function buildPassingInput(): BenchmarkRunInput {
       }
     ]
   };
+}
+
+async function writePublishedReviewDirectory(
+  rootDirectory: string,
+  directoryName: string,
+  publishBasePath: string,
+  replayChecksum: string,
+  artifactCreatedAt: string,
+  publishCreatedAt: string
+): Promise<void> {
+  const artifact = buildBenchmarkArtifact(buildPassingInput(), {
+    createdAt: artifactCreatedAt
+  });
+  artifact.replay.checksum = replayChecksum;
+
+  const published = buildPublishedReviewOutputs(artifact, {
+    publishBasePath,
+    includeCaptureSummary: true,
+    createdAt: publishCreatedAt
+  });
+  const outputDirectory = join(rootDirectory, directoryName);
+
+  await mkdir(outputDirectory, { recursive: true });
+
+  await writeFile(
+    join(outputDirectory, "artifact.json"),
+    published.artifact,
+    "utf8"
+  );
+  await writeFile(
+    join(outputDirectory, "review-bundle.json"),
+    published.reviewBundle,
+    "utf8"
+  );
+  await writeFile(
+    join(outputDirectory, "report.md"),
+    published.markdownReport,
+    "utf8"
+  );
+  await writeFile(
+    join(outputDirectory, "research.sexp"),
+    published.researchExport,
+    "utf8"
+  );
+  await writeFile(
+    join(outputDirectory, "review-manifest.json"),
+    `${JSON.stringify(published.manifest, null, 2)}\n`,
+    "utf8"
+  );
+  await writeFile(
+    join(outputDirectory, "review-url.txt"),
+    `${published.reviewUrl}\n`,
+    "utf8"
+  );
+}
+
+async function writePublishedDirectory(
+  outputDirectory: string,
+  published: ReturnType<typeof buildPublishedReviewOutputs>
+): Promise<void> {
+  await mkdir(outputDirectory, { recursive: true });
+  await writeFile(join(outputDirectory, "artifact.json"), published.artifact, "utf8");
+  await writeFile(join(outputDirectory, "review-bundle.json"), published.reviewBundle, "utf8");
+  await writeFile(join(outputDirectory, "report.md"), published.markdownReport, "utf8");
+  await writeFile(join(outputDirectory, "research.sexp"), published.researchExport, "utf8");
+  await writeFile(
+    join(outputDirectory, "review-manifest.json"),
+    `${JSON.stringify(published.manifest, null, 2)}\n`,
+    "utf8"
+  );
+  await writeFile(join(outputDirectory, "review-url.txt"), `${published.reviewUrl}\n`, "utf8");
 }
 
 function buildFailingInput(): BenchmarkRunInput {
