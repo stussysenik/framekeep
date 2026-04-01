@@ -366,6 +366,64 @@ test("runCli can batch-run a directory of benchmark inputs and refresh the publi
   assert.equal(messages.some((message) => message.includes("review index:")), true);
 });
 
+test("runCli workspace-run loads a checked config and executes the batch workflow", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "framekeep-cli-"));
+  const inputRoot = join(directory, "inputs");
+  const publishRoot = join(directory, "artifacts", "published");
+  const workspaceConfigPath = join(directory, "framekeep.workspace.json");
+  const messages: string[] = [];
+  const originalCwd = process.cwd();
+
+  await mkdir(inputRoot, { recursive: true });
+  await writeFile(
+    join(inputRoot, "campus.input.json"),
+    `${JSON.stringify(buildPassingInput(), null, 2)}\n`,
+    "utf8"
+  );
+  await writeFile(
+    workspaceConfigPath,
+    `${JSON.stringify(
+      {
+        schemaVersion: "framekeep.workspace.v1",
+        inputRoot: "inputs",
+        artifactsDir: "artifacts/workspace",
+        publishRoot: "artifacts/published",
+        publishBasePath: "/artifacts/published",
+        reviewAppPath: "/review/",
+        rootLabel: "Workspace Reviews",
+        includeCaptureSummary: true
+      },
+      null,
+      2
+    )}\n`,
+    "utf8"
+  );
+
+  process.chdir(tmpdir());
+
+  try {
+    const exitCode = await runCli(["workspace-run", "--config", workspaceConfigPath], {
+      stdout(message) {
+        messages.push(message);
+      },
+      stderr(message) {
+        messages.push(message);
+      }
+    });
+
+    const index = JSON.parse(
+      await readFile(join(publishRoot, "review-index.json"), "utf8")
+    ) as PublishedReviewIndex;
+
+    assert.equal(exitCode, 0);
+    assert.equal(index.rootLabel, "Workspace Reviews");
+    assert.equal(index.entryCount, 1);
+    assert.equal(messages.some((message) => message.includes("batch summary: 1 inputs")), true);
+  } finally {
+    process.chdir(originalCwd);
+  }
+});
+
 test("runCli batch-run returns a clear error when no benchmark inputs are found", async () => {
   const directory = await mkdtemp(join(tmpdir(), "framekeep-cli-"));
   const inputRoot = join(directory, "inputs");

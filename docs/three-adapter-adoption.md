@@ -64,7 +64,8 @@ const artifact = session.buildArtifact(acceptedBaselineArtifact);
 6. Use the publish workflow when CI or static hosting should expose a review-ready directory and link file.
 7. Build a publish index when one static root should expose multiple runs over time.
 8. Use batch-run when a directory of benchmark inputs should flow through the same operator path.
-9. Fall back to standalone report or research commands only when you need to regenerate derived outputs.
+9. Use workspace-run when that operator path should be captured as checked project config.
+10. Fall back to standalone report or research commands only when you need to regenerate derived outputs.
 
 ```bash
 npm run example:baseline
@@ -75,6 +76,7 @@ npm run example:review-bundle
 npm run example:publish-review
 npm run example:publish-index
 npm run example:batch-run
+npm run workspace:run
 npm run example:report
 npm run example:research
 npm run research:summary
@@ -87,6 +89,8 @@ The publish workflow is the preferred static-hosting or CI handoff when the revi
 The publish-index workflow is the preferred follow-up when the same static root holds more than one published run. It scans the published review manifests, writes a machine-readable catalog, and emits a small HTML page for direct browsing.
 
 The batch-run workflow is the preferred local or CI path when several benchmark inputs should be processed together. It reuses the same proof and publish surfaces, then refreshes the published index automatically.
+
+The workspace-run workflow is the preferred “just use the repo” path once a project checks in a workspace config. It turns the batch operator path into one stable command.
 
 If the review app is deployed on the same origin as the artifacts, you can open it with URL parameters instead of downloading files first:
 
@@ -128,6 +132,12 @@ npx tsx src/cli.ts batch-run examples \
   --review-app-path /review/ \
   --root-label "Framekeep Batch Reviews" \
   --include-capture-summary
+```
+
+Once a project checks in `framekeep.workspace.json`, the shorter operator path is:
+
+```bash
+npx tsx src/cli.ts workspace-run
 ```
 
 ## CI Workflow

@@ -14,6 +14,7 @@ Framekeep is designed to work with the ecosystem people already use, especially 
 - `openspec/changes/`: proposed capability and milestone changes
 - `DESIGN.md`: system architecture and workflow boundaries
 - `TECHSTACK.md`: language and runtime decisions
+- `ROADMAP.md`: product-facing roadmap and near-term milestones
 - `docs/benchmark-corpus.md`: first benchmark corpus, report expectations, and first demo success criteria
 - `docs/release-workflow.md`: git, branch, worktree, and release discipline
 - `docs/three-adapter-adoption.md`: current `three.js` integration and CI workflow
@@ -132,6 +133,14 @@ npm run example:batch-run
 
 That turns every `*.input.json` file under `examples/` into artifacts, published review directories, and a refreshed static catalog.
 
+Run the checked workspace config:
+
+```bash
+npm run workspace:run
+```
+
+That uses the repo root [framekeep.workspace.json](/Users/s3nik/Desktop/framekeep-workspace/framekeep.workspace.json) so the tool can run without restating the batch and publish flags each time.
+
 Or invoke the CLI directly:
 
 ```bash
@@ -178,6 +187,7 @@ The `primary` and `comparison` query parameters can point at either a raw artifa
 When you use the publish workflow, the generated `review-url.txt` already contains the same-origin review link for the published `review-bundle.json`.
 The publish-index workflow builds a browsable catalog over those published directories without introducing a backend.
 The batch-run workflow is the first path that feels like a tool instead of a one-off command because it accepts a directory of inputs and refreshes the review catalog automatically.
+The workspace-run workflow removes the long batch command entirely by loading the checked workspace config.
 
 See [three-adapter-adoption.md](/Users/s3nik/Desktop/framekeep/docs/three-adapter-adoption.md) for the current `three.js` integration and CI workflow.
 See [benchmark-corpus.md](/Users/s3nik/Desktop/framekeep/docs/benchmark-corpus.md) for the first corpus and first-demo acceptance shape.

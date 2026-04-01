@@ -21,6 +21,7 @@ import { buildArtifactId } from "./domain/proof.js";
 import { buildArtifactMarkdownReport } from "./domain/report.js";
 import { buildReviewBundle } from "./domain/review-bundle.js";
 import { serializeArtifactForResearch } from "./domain/research.js";
+import { loadFramekeepWorkspaceConfig } from "./domain/workspace.node.js";
 import type { BenchmarkArtifact, BenchmarkRunInput, MetricComparison } from "./domain/types.js";
 
 export interface CliIO {
@@ -42,6 +43,10 @@ export async function runCli(argv: string[], io: CliIO = defaultCliIO): Promise<
 
   if (command === "batch-run") {
     return batchRunCommand(rest, io);
+  }
+
+  if (command === "workspace-run") {
+    return workspaceRunCommand(rest, io);
   }
 
   if (command === "export-research") {
@@ -314,6 +319,37 @@ async function batchRunCommand(argv: string[], io: CliIO): Promise<number> {
 
   io.stdout(`batch summary: ${targets.length} inputs | ${failedRuns} failed`);
   return batchExitCode;
+}
+
+async function workspaceRunCommand(argv: string[], io: CliIO): Promise<number> {
+  const parsed = parseWorkspaceRunArguments(argv);
+
+  if ("error" in parsed) {
+    io.stderr(parsed.error);
+    io.stderr(renderHelp());
+    return 1;
+  }
+
+  const configPath = resolve(parsed.configPath ?? "framekeep.workspace.json");
+  const configDirectory = dirname(configPath);
+  const config = await loadFramekeepWorkspaceConfig(configPath);
+
+  return batchRunCommand(
+    [
+      resolve(configDirectory, config.inputRoot),
+      ...(config.artifactsDir
+        ? ["--artifacts-dir", resolve(configDirectory, config.artifactsDir)]
+        : []),
+      ...(config.baselinePath ? ["--baseline", resolve(configDirectory, config.baselinePath)] : []),
+      ...(config.manifestPath ? ["--manifest", resolve(configDirectory, config.manifestPath)] : []),
+      ...(config.publishRoot ? ["--publish-root", resolve(configDirectory, config.publishRoot)] : []),
+      ...(config.publishBasePath ? ["--publish-base-path", config.publishBasePath] : []),
+      ...(config.reviewAppPath ? ["--review-app-path", config.reviewAppPath] : []),
+      ...(config.rootLabel ? ["--root-label", config.rootLabel] : []),
+      ...(config.includeCaptureSummary ? ["--include-capture-summary"] : [])
+    ],
+    io
+  );
 }
 
 async function acceptBaselineCommand(argv: string[], io: CliIO): Promise<number> {
@@ -687,6 +723,31 @@ function parseBatchRunArguments(argv: string[]):
   };
 }
 
+function parseWorkspaceRunArguments(argv: string[]):
+  | { configPath?: string }
+  | { error: string } {
+  let configPath: string | undefined;
+
+  for (let index = 0; index < argv.length; index += 1) {
+    const argument = argv[index];
+    const next = argv[index + 1];
+
+    if (argument === "--config") {
+      if (!next) {
+        return { error: "Missing value after --config." };
+      }
+
+      configPath = next;
+      index += 1;
+      continue;
+    }
+
+    return { error: `Unknown argument: ${argument}` };
+  }
+
+  return configPath ? { configPath } : {};
+}
+
 function parsePublishIndexArguments(argv: string[]):
   | {
       rootDirectory: string;
@@ -1017,6 +1078,7 @@ function renderHelp(): string {
     "  framekeep batch-run <input-root-dir> [--artifacts-dir <dir>] [--baseline <artifact.json>]",
     "    [--manifest <manifest.json>] [--publish-root <dir> --publish-base-path <site-path>]",
     "    [--review-app-path <path>] [--root-label <label>] [--include-capture-summary]",
+    "  framekeep workspace-run [--config <workspace.json>]",
     "  framekeep publish-index <published-root-dir> [--out <index.json>] [--html-out <index.html>]",
     "    [--root-label <label>]",
     "  framekeep export-research <artifact.json> [--out <artifact.sexp>]",
@@ -1028,6 +1090,7 @@ function renderHelp(): string {
     "It can also emit a Markdown operator report, Lisp-readable research export, self-contained review bundle,",
     "and a publish-ready review directory from the same run.",
     "The batch-run command scans a directory of benchmark inputs and reuses the same run and publish workflows for each file.",
+    "The workspace-run command loads a checked workspace config and executes the batch operator path.",
     "The publish-index command scans published review directories and emits static JSON and HTML catalogs.",
     "The export-research command turns an artifact into a Lisp-readable S-expression dataset.",
     "The report-markdown command turns an artifact into a review-friendly Markdown report.",

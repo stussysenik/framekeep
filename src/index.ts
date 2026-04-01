@@ -53,6 +53,11 @@ export {
   serializeResearchDatasetAsSExpression
 } from "./domain/research.js";
 export { computeFrameTotal, computeRunStatistics } from "./domain/stats.js";
+export {
+  isFramekeepWorkspaceConfig,
+  validateFramekeepWorkspaceConfig
+} from "./domain/workspace.js";
+export type { FramekeepWorkspaceConfig } from "./domain/workspace.js";
 export { createThreeBenchmarkSession, readThreeSceneBenchmarkTag, tagThreeSceneBenchmark } from "./adapter/three.js";
 export type {
   BenchmarkArtifact,

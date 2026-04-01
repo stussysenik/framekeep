@@ -1,0 +1,10 @@
+{
+  "schemaVersion": "framekeep.workspace.v1",
+  "inputRoot": "examples",
+  "artifactsDir": "artifacts/workspace",
+  "publishRoot": "artifacts/published/workspace",
+  "publishBasePath": "/artifacts/published/workspace",
+  "reviewAppPath": "/review/",
+  "rootLabel": "Framekeep Workspace Reviews",
+  "includeCaptureSummary": true
+}
