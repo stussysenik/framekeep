@@ -1,5 +1,7 @@
 import type { PublishedReviewManifest, PublishedReviewSummary } from "./publish.js";
 
+export const PUBLISHED_REVIEW_LATEST_ALIAS_ROOT = "latest";
+
 export interface LoadedPublishedReviewManifest {
   publishedPath: string;
   manifestPath: string;

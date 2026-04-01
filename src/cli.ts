@@ -15,7 +15,10 @@ import {
   buildPublishedReviewIndex,
   renderPublishedReviewIndexHtml
 } from "./domain/publish-index.js";
-import { loadPublishedReviewManifests } from "./domain/publish-index.node.js";
+import {
+  loadPublishedReviewManifests,
+  refreshPublishedReviewLatestAliases
+} from "./domain/publish-index.node.js";
 import { buildPublishedReviewOutputs } from "./domain/publish.js";
 import { buildArtifactId } from "./domain/proof.js";
 import { buildArtifactMarkdownReport } from "./domain/report.js";
@@ -438,9 +441,11 @@ async function publishIndexCommand(argv: string[], io: CliIO): Promise<number> {
   await writeFile(outputPath, `${JSON.stringify(index, null, 2)}\n`, "utf8");
   await mkdir(dirname(htmlOutputPath), { recursive: true });
   await writeFile(htmlOutputPath, renderPublishedReviewIndexHtml(index), "utf8");
+  const latestAliases = await refreshPublishedReviewLatestAliases(rootDirectory, loadedManifests);
 
   io.stdout(`review index: ${outputPath}`);
   io.stdout(`review catalog: ${htmlOutputPath}`);
+  io.stdout(`latest aliases: ${latestAliases.length}`);
   return 0;
 }
 
@@ -1091,7 +1096,8 @@ function renderHelp(): string {
     "and a publish-ready review directory from the same run.",
     "The batch-run command scans a directory of benchmark inputs and reuses the same run and publish workflows for each file.",
     "The workspace-run command loads a checked workspace config and executes the batch operator path.",
-    "The publish-index command scans published review directories and emits static JSON and HTML catalogs.",
+    "The publish-index command scans published review directories, emits static JSON and HTML catalogs,",
+    "and refreshes stable latest-review aliases for the newest run of each scene.",
     "The export-research command turns an artifact into a Lisp-readable S-expression dataset.",
     "The report-markdown command turns an artifact into a review-friendly Markdown report.",
     "The accept-baseline command stores an artifact in the accepted-baseline manifest for later runs."

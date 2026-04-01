@@ -294,6 +294,9 @@ test("runCli can build a static index for published review directories", async (
 
   const index = JSON.parse(await readFile(jsonOutputPath, "utf8")) as PublishedReviewIndex;
   const html = await readFile(htmlOutputPath, "utf8");
+  const latestManifest = JSON.parse(
+    await readFile(join(publishRoot, "latest", "campus-review", "review-manifest.json"), "utf8")
+  ) as PublishedReviewManifest;
 
   assert.equal(exitCode, 0);
   assert.equal(index.schemaVersion, "framekeep.review-publish-index.v1");
@@ -305,8 +308,24 @@ test("runCli can build a static index for published review directories", async (
   );
   assert.match(html, /Framekeep Published Reviews/);
   assert.match(html, /Open Review/);
+  assert.equal(
+    latestManifest.urls.review,
+    "/review/?primary=%2Fartifacts%2Fpublished%2Flatest%2Fcampus-review%2Freview-bundle.json"
+  );
   assert.equal(messages.some((message) => message.includes("review index:")), true);
   assert.equal(messages.some((message) => message.includes("review catalog:")), true);
+
+  const secondExitCode = await runCli(
+    ["publish-index", publishRoot, "--out", jsonOutputPath, "--html-out", htmlOutputPath],
+    {
+      stdout() {},
+      stderr() {}
+    }
+  );
+  const secondIndex = JSON.parse(await readFile(jsonOutputPath, "utf8")) as PublishedReviewIndex;
+
+  assert.equal(secondExitCode, 0);
+  assert.equal(secondIndex.entryCount, 2);
 });
 
 test("runCli can batch-run a directory of benchmark inputs and refresh the publish index", async () => {

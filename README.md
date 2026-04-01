@@ -48,10 +48,10 @@ This repository now includes the first implementation slice:
 
 - a typed benchmark artifact model
 - a proof engine for p50, p95, p99, variance, warm/cold delta, and baseline checks
-- a thin `three.js` adapter session API for tagging and exporting runs without scene rewrites
+- a reusable `three.js` capture controller and low-level session API for live route captures
 - a small CLI for producing stable JSON artifacts for local review and CI
 - a Vite-powered browser demo that captures real adapter-backed runs
-- a shared browser export bridge for benchmark input, artifact, and research files
+- a shared browser export bridge for benchmark input, artifact, review-bundle, report, and research files
 - a Vite-powered browser review app for pass graph and resource inspection
 - a Common Lisp research export path for artifact-family analysis
 - an accepted-baseline manifest workflow for local and CI proof runs
@@ -124,7 +124,7 @@ Build a static catalog over all published review directories:
 npm run example:publish-index
 ```
 
-That emits `artifacts/published/review-index.json` and `artifacts/published/index.html` so multiple published runs can be browsed from one static artifact root.
+That emits `artifacts/published/review-index.json` and `artifacts/published/index.html` so multiple published runs can be browsed from one static artifact root. It also refreshes stable alias directories under `artifacts/published/latest/<scene-id>/` so one same-origin review URL can follow the newest run for each scene.
 
 Run a whole directory of benchmark inputs in one shot:
 
@@ -140,7 +140,7 @@ Run the checked workspace config:
 npm run workspace:run
 ```
 
-That uses the repo root [framekeep.workspace.json](/Users/s3nik/Desktop/framekeep-workspace/framekeep.workspace.json) so the tool can run without restating the batch and publish flags each time.
+That uses the repo root `framekeep.workspace.json` so the tool can run without restating the batch and publish flags each time.
 
 Or invoke the CLI directly:
 
@@ -166,7 +166,7 @@ Run the live browser demo:
 npm run demo:dev
 ```
 
-The demo can now download a canonical `*.input.json` file from a live capture so that the same run can be dropped into the batch or workspace operator flow.
+The demo can now download a canonical `*.input.json` file for batch or workspace reruns, plus a review bundle for direct inspection handoff.
 
 Run the browser review app:
 
@@ -183,15 +183,16 @@ You can also open the review app against same-origin JSON URLs for CI artifact b
 ```text
 /review/?primary=/artifacts/cad-campus.review-bundle.json
 /review/?primary=/artifacts/cad-campus.review-bundle.json&comparison=/artifacts/cad-campus.accepted.json
+/review/?primary=/artifacts/published/latest/campus-review/review-bundle.json
 ```
 
 The `primary` and `comparison` query parameters can point at either a raw artifact JSON or a review bundle JSON, which makes it easy to share a link instead of a local file.
 
 When you use the publish workflow, the generated `review-url.txt` already contains the same-origin review link for the published `review-bundle.json`.
-The publish-index workflow builds a browsable catalog over those published directories without introducing a backend.
+The publish-index workflow builds a browsable catalog over those published directories without introducing a backend, and it now refreshes stable `latest/<scene-id>/` aliases for the newest published run of each scene.
 The batch-run workflow is the first path that feels like a tool instead of a one-off command because it accepts a directory of inputs and refreshes the review catalog automatically.
 The workspace-run workflow removes the long batch command entirely by loading the checked workspace config.
 
-See [three-adapter-adoption.md](/Users/s3nik/Desktop/framekeep/docs/three-adapter-adoption.md) for the current `three.js` integration and CI workflow.
-See [benchmark-corpus.md](/Users/s3nik/Desktop/framekeep/docs/benchmark-corpus.md) for the first corpus and first-demo acceptance shape.
-See [release-workflow.md](/Users/s3nik/Desktop/framekeep/docs/release-workflow.md) for the git, branch, worktree, and semantic-release workflow.
+See `docs/three-adapter-adoption.md` for the current `three.js` integration and CI workflow.
+See `docs/benchmark-corpus.md` for the first corpus and first-demo acceptance shape.
+See `docs/release-workflow.md` for the git, branch, worktree, and semantic-release workflow.

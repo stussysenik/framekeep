@@ -7,22 +7,22 @@ Adopt Framekeep in an existing `three.js` project without rewriting the scene gr
 ## Minimal Integration
 
 1. Tag the scene or benchmark route.
-2. Create a Framekeep benchmark session.
+2. Create a Framekeep benchmark capture controller.
 3. Record frame-stage timings during the route you care about.
-4. Export a canonical benchmark input file or build an artifact directly.
+4. Finalize one completed capture and export the files you need.
 
 ## Example
 
 ```ts
 import {
-  buildBenchmarkInputExport,
-  createThreeBenchmarkSession,
+  buildThreeBenchmarkCaptureExports,
+  createThreeBenchmarkCaptureController,
   tagThreeSceneBenchmark
 } from "framekeep/three";
 
 tagThreeSceneBenchmark(scene, "cad-campus-review");
 
-const session = createThreeBenchmarkSession({
+const capture = createThreeBenchmarkCaptureController({
   scene,
   camera,
   renderer,
@@ -40,35 +40,60 @@ const session = createThreeBenchmarkSession({
       p95FrameMs: 1
     },
     requireChecksumMatch: true
-  }
+  },
+  captureFrameCount: 96,
+  coldFrameCount: 16,
+  frameMarkers: {
+    0: "route-enter",
+    95: "route-exit"
+  },
+  includeCaptureSummary: true
 });
 
-function captureFrame(index: number, phase: "cold" | "warm") {
-  session.beginFrame(index, phase);
-  session.recordStage("update", updateMs, 2.4);
-  session.recordStage("cull", cullMs, 2.8);
-  session.recordStage("render", renderMs, 12.2);
-  session.recordStage("gpu-submit", submitMs, 1.5);
-  session.commitFrame();
-}
+capture.startCapture({
+  comparisonArtifact: acceptedBaselineArtifact
+});
 
-const runInput = session.buildRunInput();
-const inputExport = buildBenchmarkInputExport(runInput);
-const artifact = session.buildArtifact(acceptedBaselineArtifact);
+function captureFrame() {
+  capture.beginFrame();
+  capture.recordStage("update", updateMs, 2.4);
+  capture.recordStage("cull", cullMs, 2.8);
+  capture.recordStage("render", renderMs, 12.2);
+  capture.recordStage("gpu-submit", submitMs, 1.5);
+
+  if (capture.commitFrame()) {
+    capture.recordPass({
+      id: "main-opaque",
+      label: "Main Opaque",
+      stage: "render",
+      averageMs: 11.4,
+      peakMs: 12.1,
+      resources: ["main-color"]
+    });
+
+    const completedCapture = capture.completeCapture();
+    const exports = buildThreeBenchmarkCaptureExports(completedCapture);
+
+    download(exports.input);
+    download(exports.reviewBundle);
+  }
+}
 ```
 
-`inputExport` is a stable `{ fileName, mimeType, contents }` descriptor. Your app can download it, upload it, or write it through the File System Access API. The important part is that the resulting `*.input.json` file already matches the existing Framekeep operator workflow.
+`buildThreeBenchmarkCaptureExports` returns stable `{ fileName, mimeType, contents }` descriptors for the input, artifact, review bundle, markdown report, and research export. Your app can download them, upload them, or write them through the File System Access API.
+
+If you need lower-level control, the original `createThreeBenchmarkSession` API still exists. The controller is the default bridge for fixed benchmark routes in existing apps.
 
 ## Bridge To The Operator Workflow
 
-The canonical input export is the main bridge from a live `three.js` app into the existing CLI and workspace tooling.
+The canonical input export is the main bridge from a live `three.js` app into the existing CLI and workspace tooling, while the review bundle is the main bridge into the browser review app.
 
 1. Capture a route in your app.
-2. Export the generated `*.input.json` file from `buildBenchmarkInputExport`.
+2. Export the generated `*.input.json` and `*.review-bundle.json` files from `buildThreeBenchmarkCaptureExports`.
 3. Place that file under the directory your `framekeep.workspace.json` points at.
 4. Run `npx tsx src/cli.ts workspace-run` or `npm run workspace:run`.
 
-That keeps live browser capture and local review in the same file-based flow. The app produces a benchmark input file, and the existing operator path turns it into artifacts, published review outputs, and a refreshed review catalog.
+That keeps live browser capture and local review in the same file-based flow. The app produces a benchmark input file for operator reruns and a review bundle for direct inspection without introducing a separate backend.
 
 ## Local Workflow
 
@@ -103,6 +128,7 @@ Review bundles are the preferred shareable format when you want one file that ca
 The publish workflow is the preferred static-hosting or CI handoff when the review app and artifacts live on the same origin. It writes one stable directory with the canonical artifact, review bundle, markdown report, research export, machine-readable manifest, and review URL text file.
 
 The publish-index workflow is the preferred follow-up when the same static root holds more than one published run. It scans the published review manifests, writes a machine-readable catalog, and emits a small HTML page for direct browsing.
+It also refreshes stable `latest/<scene-id>/` review directories so a team can keep one predictable same-origin review URL for the newest run of each scene.
 
 The batch-run workflow is the preferred local or CI path when several benchmark inputs should be processed together. It reuses the same proof and publish surfaces, then refreshes the published index automatically.
 
@@ -154,6 +180,12 @@ Once a project checks in `framekeep.workspace.json`, the shorter operator path i
 
 ```bash
 npx tsx src/cli.ts workspace-run
+```
+
+After `publish-index`, the newest review for a scene is also available at a stable same-origin path:
+
+```text
+/review/?primary=/artifacts/published/latest/campus-review/review-bundle.json
 ```
 
 ## CI Workflow
