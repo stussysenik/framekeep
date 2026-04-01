@@ -40,6 +40,7 @@
     "example:manifest-run": "tsx src/cli.ts run examples/cad-campus.current.input.json --manifest baselines/manifest.json --out artifacts/cad-campus.manifest-run.json",
     "example:daily-run": "tsx src/cli.ts run examples/cad-campus.current.input.json --manifest baselines/manifest.json --out artifacts/cad-campus.daily-run.json --report-markdown-out artifacts/cad-campus.daily-run.md --research-out artifacts/cad-campus.daily-run.sexp --include-capture-summary",
     "example:review-bundle": "tsx src/cli.ts run examples/cad-campus.current.input.json --baseline artifacts/cad-campus.accepted.json --out artifacts/cad-campus.review-bundle.artifact.json --review-bundle-out artifacts/cad-campus.review-bundle.json --include-capture-summary",
+    "example:publish-review": "tsx src/cli.ts run examples/cad-campus.current.input.json --manifest baselines/manifest.json --out artifacts/cad-campus.publish-run.json --publish-dir artifacts/published/cad-campus-daily --publish-base-path /artifacts/published/cad-campus-daily --review-app-path /review/ --include-capture-summary",
     "demo:dev": "vite --config apps/demo-three/vite.config.ts",
     "demo:build": "vite build --config apps/demo-three/vite.config.ts",
     "demo:typecheck": "tsc -p apps/demo-three/tsconfig.json --noEmit",

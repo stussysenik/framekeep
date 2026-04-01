@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import { buildBenchmarkArtifact } from "./domain/artifact.js";
 import { isBaselineManifest } from "./domain/baselines.js";
+import type { PublishedReviewManifest } from "./domain/publish.js";
 import { isReviewBundle } from "./domain/review-bundle.js";
 import { runCli } from "./cli.js";
 import type { BenchmarkArtifact, BenchmarkRunInput } from "./domain/types.js";
@@ -157,6 +158,83 @@ test("runCli can emit a self-contained review bundle during a benchmark run", as
     assert.match(bundle.researchExport, /\(:schema-version "framekeep\.research\.v1"/);
   }
   assert.equal(messages.some((message) => message.includes("review bundle:")), true);
+});
+
+test("runCli can publish a stable review directory from the same run", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "framekeep-cli-"));
+  const baselinePath = join(directory, "baseline.json");
+  const inputPath = join(directory, "input.json");
+  const outputPath = join(directory, "artifact.json");
+  const publishDirectory = join(directory, "published-review");
+  const messages: string[] = [];
+
+  const baseline = buildBenchmarkArtifact(buildPassingInput(), {
+    createdAt: "2026-04-01T15:00:00.000Z"
+  });
+
+  await writeFile(baselinePath, `${JSON.stringify(baseline, null, 2)}\n`, "utf8");
+  await writeFile(inputPath, `${JSON.stringify(buildPassingInput(), null, 2)}\n`, "utf8");
+
+  const exitCode = await runCli(
+    [
+      "run",
+      inputPath,
+      "--baseline",
+      baselinePath,
+      "--out",
+      outputPath,
+      "--publish-dir",
+      publishDirectory,
+      "--publish-base-path",
+      "/artifacts/cad-campus/daily-run",
+      "--review-app-path",
+      "/review/",
+      "--include-capture-summary"
+    ],
+    {
+      stdout(message) {
+        messages.push(message);
+      },
+      stderr(message) {
+        messages.push(message);
+      }
+    }
+  );
+
+  const artifactCopy = JSON.parse(
+    await readFile(join(publishDirectory, "artifact.json"), "utf8")
+  ) as BenchmarkArtifact;
+  const bundle = JSON.parse(
+    await readFile(join(publishDirectory, "review-bundle.json"), "utf8")
+  ) as unknown;
+  const report = await readFile(join(publishDirectory, "report.md"), "utf8");
+  const researchExport = await readFile(join(publishDirectory, "research.sexp"), "utf8");
+  const manifest = JSON.parse(
+    await readFile(join(publishDirectory, "review-manifest.json"), "utf8")
+  ) as PublishedReviewManifest;
+  const reviewUrl = await readFile(join(publishDirectory, "review-url.txt"), "utf8");
+
+  assert.equal(exitCode, 0);
+  assert.equal(artifactCopy.schemaVersion, "framekeep.run.v1");
+  assert.equal(isReviewBundle(bundle), true);
+  if (isReviewBundle(bundle)) {
+    assert.equal(bundle.metadata.includedComparisonArtifact, true);
+  }
+  assert.match(report, /^# Framekeep Report: Campus Review/m);
+  assert.match(report, /## Capture Summary/);
+  assert.match(researchExport, /\(:schema-version "framekeep\.research\.v1"/);
+  assert.equal(manifest.schemaVersion, "framekeep.review-publish.v1");
+  assert.equal(manifest.urls.artifact, "/artifacts/cad-campus/daily-run/artifact.json");
+  assert.equal(
+    manifest.urls.review,
+    "/review/?primary=%2Fartifacts%2Fcad-campus%2Fdaily-run%2Freview-bundle.json"
+  );
+  assert.equal(
+    reviewUrl.trim(),
+    "/review/?primary=%2Fartifacts%2Fcad-campus%2Fdaily-run%2Freview-bundle.json"
+  );
+  assert.equal(messages.some((message) => message.includes("published review:")), true);
+  assert.equal(messages.some((message) => message.includes("review url:")), true);
 });
 
 test("runCli exports a Lisp-readable research dataset from an artifact", async () => {

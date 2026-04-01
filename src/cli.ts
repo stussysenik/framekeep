@@ -9,6 +9,7 @@ import {
   resolveBaselineManifestEntry,
   upsertBaselineManifestEntry
 } from "./domain/baselines.js";
+import { buildPublishedReviewOutputs } from "./domain/publish.js";
 import { buildArtifactId } from "./domain/proof.js";
 import { buildArtifactMarkdownReport } from "./domain/report.js";
 import { buildReviewBundle } from "./domain/review-bundle.js";
@@ -180,6 +181,50 @@ async function runBenchmarkCommand(argv: string[], io: CliIO): Promise<number> {
     io.stdout(`review bundle: ${bundlePath}`);
   }
 
+  if (parsed.publishDirectoryPath) {
+    const publishDirectoryPath = resolve(parsed.publishDirectoryPath);
+    const publishedOutputs = buildPublishedReviewOutputs(artifact, {
+      ...(baseline.artifact ? { comparisonArtifact: baseline.artifact } : {}),
+      publishBasePath: parsed.publishBasePath,
+      ...(parsed.reviewAppPath ? { reviewAppPath: parsed.reviewAppPath } : {}),
+      includeCaptureSummary: parsed.includeCaptureSummary
+    });
+
+    await mkdir(publishDirectoryPath, { recursive: true });
+    await writeFile(
+      join(publishDirectoryPath, publishedOutputs.layout.artifact),
+      publishedOutputs.artifact,
+      "utf8"
+    );
+    await writeFile(
+      join(publishDirectoryPath, publishedOutputs.layout.reviewBundle),
+      publishedOutputs.reviewBundle,
+      "utf8"
+    );
+    await writeFile(
+      join(publishDirectoryPath, publishedOutputs.layout.markdownReport),
+      publishedOutputs.markdownReport,
+      "utf8"
+    );
+    await writeFile(
+      join(publishDirectoryPath, publishedOutputs.layout.researchExport),
+      publishedOutputs.researchExport,
+      "utf8"
+    );
+    await writeFile(
+      join(publishDirectoryPath, publishedOutputs.layout.manifest),
+      `${JSON.stringify(publishedOutputs.manifest, null, 2)}\n`,
+      "utf8"
+    );
+    await writeFile(
+      join(publishDirectoryPath, publishedOutputs.layout.reviewUrl),
+      `${publishedOutputs.reviewUrl}\n`,
+      "utf8"
+    );
+    io.stdout(`published review: ${publishDirectoryPath}`);
+    io.stdout(`review url: ${publishedOutputs.reviewUrl}`);
+  }
+
   io.stdout(renderArtifactSummary(artifact, outputPath));
   return artifact.proof.status === "pass" ? 0 : 1;
 }
@@ -253,6 +298,9 @@ function parseRunArguments(argv: string[]):
       reportMarkdownOutputPath?: string;
       researchOutputPath?: string;
       reviewBundleOutputPath?: string;
+      publishDirectoryPath?: string;
+      publishBasePath: string;
+      reviewAppPath?: string;
       includeCaptureSummary: boolean;
     }
   | { error: string } {
@@ -268,6 +316,9 @@ function parseRunArguments(argv: string[]):
   let reportMarkdownOutputPath: string | undefined;
   let researchOutputPath: string | undefined;
   let reviewBundleOutputPath: string | undefined;
+  let publishDirectoryPath: string | undefined;
+  let publishBasePath: string | undefined;
+  let reviewAppPath: string | undefined;
   let includeCaptureSummary = false;
 
   for (let index = 0; index < rest.length; index += 1) {
@@ -334,6 +385,36 @@ function parseRunArguments(argv: string[]):
       continue;
     }
 
+    if (argument === "--publish-dir") {
+      if (!next) {
+        return { error: "Missing value after --publish-dir." };
+      }
+
+      publishDirectoryPath = next;
+      index += 1;
+      continue;
+    }
+
+    if (argument === "--publish-base-path") {
+      if (!next) {
+        return { error: "Missing value after --publish-base-path." };
+      }
+
+      publishBasePath = next;
+      index += 1;
+      continue;
+    }
+
+    if (argument === "--review-app-path") {
+      if (!next) {
+        return { error: "Missing value after --review-app-path." };
+      }
+
+      reviewAppPath = next;
+      index += 1;
+      continue;
+    }
+
     if (argument === "--include-capture-summary") {
       includeCaptureSummary = true;
       continue;
@@ -342,9 +423,27 @@ function parseRunArguments(argv: string[]):
     return { error: `Unknown argument: ${argument}` };
   }
 
-  if (includeCaptureSummary && !reportMarkdownOutputPath && !reviewBundleOutputPath) {
+  if (publishDirectoryPath && !publishBasePath) {
+    return { error: "--publish-dir requires --publish-base-path." };
+  }
+
+  if (publishBasePath && !publishDirectoryPath) {
+    return { error: "--publish-base-path requires --publish-dir." };
+  }
+
+  if (reviewAppPath && !publishDirectoryPath) {
+    return { error: "--review-app-path requires --publish-dir." };
+  }
+
+  if (
+    includeCaptureSummary &&
+    !reportMarkdownOutputPath &&
+    !reviewBundleOutputPath &&
+    !publishDirectoryPath
+  ) {
     return {
-      error: "--include-capture-summary requires --report-markdown-out or --review-bundle-out."
+      error:
+        "--include-capture-summary requires --report-markdown-out, --review-bundle-out, or --publish-dir."
     };
   }
 
@@ -356,6 +455,9 @@ function parseRunArguments(argv: string[]):
     ...(reportMarkdownOutputPath ? { reportMarkdownOutputPath } : {}),
     ...(researchOutputPath ? { researchOutputPath } : {}),
     ...(reviewBundleOutputPath ? { reviewBundleOutputPath } : {}),
+    ...(publishDirectoryPath ? { publishDirectoryPath } : {}),
+    publishBasePath: publishBasePath ?? "",
+    ...(reviewAppPath ? { reviewAppPath } : {}),
     includeCaptureSummary
   };
 }
@@ -635,6 +737,7 @@ function renderHelp(): string {
     "Usage:",
     "  framekeep run <input.json> [--baseline <artifact.json>] [--manifest <manifest.json>] [--out <artifact.json>]",
     "    [--report-markdown-out <report.md>] [--research-out <artifact.sexp>] [--review-bundle-out <bundle.json>]",
+    "    [--publish-dir <dir> --publish-base-path <site-path> [--review-app-path <path>]]",
     "    [--include-capture-summary]",
     "  framekeep export-research <artifact.json> [--out <artifact.sexp>]",
     "  framekeep report-markdown <artifact.json> [--out <report.md>] [--include-capture-summary]",
@@ -642,7 +745,8 @@ function renderHelp(): string {
     "",
     "The run command loads a benchmark input, computes p50/p95/p99 and variance metrics,",
     "evaluates proof thresholds, and writes a stable JSON artifact for local review or CI.",
-    "It can also emit a Markdown operator report, Lisp-readable research export, and self-contained review bundle from the same run.",
+    "It can also emit a Markdown operator report, Lisp-readable research export, self-contained review bundle,",
+    "and a publish-ready review directory from the same run.",
     "The export-research command turns an artifact into a Lisp-readable S-expression dataset.",
     "The report-markdown command turns an artifact into a review-friendly Markdown report.",
     "The accept-baseline command stores an artifact in the accepted-baseline manifest for later runs."

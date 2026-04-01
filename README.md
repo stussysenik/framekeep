@@ -108,6 +108,14 @@ npm run example:review-bundle
 
 The review-bundle workflow packages the canonical artifact together with the derived operator outputs so one file can be shared in CI, bug reports, or design-partner reviews.
 
+Publish a stable review directory for static hosting or CI artifacts:
+
+```bash
+npm run example:publish-review
+```
+
+That publish directory includes `artifact.json`, `review-bundle.json`, `report.md`, `research.sexp`, `review-manifest.json`, and `review-url.txt`.
+
 Or invoke the CLI directly:
 
 ```bash
@@ -150,6 +158,8 @@ You can also open the review app against same-origin JSON URLs for CI artifact b
 ```
 
 The `primary` and `comparison` query parameters can point at either a raw artifact JSON or a review bundle JSON, which makes it easy to share a link instead of a local file.
+
+When you use the publish workflow, the generated `review-url.txt` already contains the same-origin review link for the published `review-bundle.json`.
 
 See [three-adapter-adoption.md](/Users/s3nik/Desktop/framekeep/docs/three-adapter-adoption.md) for the current `three.js` integration and CI workflow.
 See [benchmark-corpus.md](/Users/s3nik/Desktop/framekeep/docs/benchmark-corpus.md) for the first corpus and first-demo acceptance shape.

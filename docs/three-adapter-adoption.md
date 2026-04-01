@@ -61,7 +61,8 @@ const artifact = session.buildArtifact(acceptedBaselineArtifact);
 3. Run later captures against the manifest.
 4. Use the one-command daily path when you want the artifact, markdown report, and research export from the same run.
 5. Use a review bundle when you want the artifact, report, and review context to travel together as one CI-friendly handoff.
-6. Fall back to standalone report or research commands only when you need to regenerate derived outputs.
+6. Use the publish workflow when CI or static hosting should expose a review-ready directory and link file.
+7. Fall back to standalone report or research commands only when you need to regenerate derived outputs.
 
 ```bash
 npm run example:baseline
@@ -69,12 +70,15 @@ npm run example:accept-baseline
 npm run example:manifest-run
 npm run example:daily-run
 npm run example:review-bundle
+npm run example:publish-review
 npm run example:report
 npm run example:research
 npm run research:summary
 ```
 
 Review bundles are the preferred shareable format when you want one file that captures the canonical artifact plus the derived operator outputs. That makes them easier to attach to CI artifacts, hand to a teammate, or archive alongside a bug report without losing the proof context.
+
+The publish workflow is the preferred static-hosting or CI handoff when the review app and artifacts live on the same origin. It writes one stable directory with the canonical artifact, review bundle, markdown report, research export, machine-readable manifest, and review URL text file.
 
 If the review app is deployed on the same origin as the artifacts, you can open it with URL parameters instead of downloading files first:
 
@@ -84,6 +88,18 @@ If the review app is deployed on the same origin as the artifacts, you can open 
 ```
 
 The query parameters accept either a raw benchmark artifact or a review bundle. That makes the review surface useful for static hosting, CI artifact links, and shared bug reports without changing the canonical artifact format.
+
+If you publish from `framekeep run`, the generated `review-url.txt` can be surfaced directly by CI because it already points at the published review bundle:
+
+```bash
+npx tsx src/cli.ts run examples/cad-campus.current.input.json \
+  --manifest baselines/manifest.json \
+  --out artifacts/cad-campus.publish-run.json \
+  --publish-dir artifacts/published/cad-campus-daily \
+  --publish-base-path /artifacts/published/cad-campus-daily \
+  --review-app-path /review/ \
+  --include-capture-summary
+```
 
 ## CI Workflow
 

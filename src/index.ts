@@ -8,6 +8,16 @@ export {
 } from "./domain/baselines.js";
 export { buildArtifactId, evaluateProof } from "./domain/proof.js";
 export { buildArtifactMarkdownReport } from "./domain/report.js";
+export {
+  buildPublishedAssetUrl,
+  buildPublishedReviewOutputs,
+  buildReviewUrl
+} from "./domain/publish.js";
+export type {
+  PublishedReviewLayout,
+  PublishedReviewManifest,
+  PublishedReviewOutputs
+} from "./domain/publish.js";
 export { buildReviewBundle, isReviewBundle } from "./domain/review-bundle.js";
 export {
   buildReviewPassGraph,
