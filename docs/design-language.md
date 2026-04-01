@@ -45,6 +45,7 @@
 
 - Keep the browser apps on `Vite + TypeScript + vanilla DOM`
 - Share palette, spacing, border, and typography tokens between the demo and review apps
+- Generated static operator surfaces should reuse the same warm-paper, steel-blue, vermilion language
 - Use steel blue for structural actions and focus states
 - Use vermilion for capture and high-signal emphasis
 - Keep the three.js viewport dark; keep surrounding operator chrome light and quiet

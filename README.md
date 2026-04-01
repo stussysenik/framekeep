@@ -125,7 +125,7 @@ Build a static catalog over all published review directories:
 npm run example:publish-index
 ```
 
-That emits `artifacts/published/review-index.json` and `artifacts/published/index.html` so multiple published runs can be browsed from one static artifact root. It also refreshes stable alias directories under `artifacts/published/latest/<scene-id>/` so one same-origin review URL can follow the newest run for each scene.
+That emits `artifacts/published/review-index.json` and `artifacts/published/index.html` so multiple published runs can be browsed from one static artifact root. It also refreshes stable alias directories under `artifacts/published/latest/<scene-id>/` so one same-origin review URL can follow the newest run for each scene, and the generated catalog now surfaces those stable latest links directly.
 
 Run a whole directory of benchmark inputs in one shot:
 
@@ -190,7 +190,7 @@ You can also open the review app against same-origin JSON URLs for CI artifact b
 The `primary` and `comparison` query parameters can point at either a raw artifact JSON or a review bundle JSON, which makes it easy to share a link instead of a local file.
 
 When you use the publish workflow, the generated `review-url.txt` already contains the same-origin review link for the published `review-bundle.json`.
-The publish-index workflow builds a browsable catalog over those published directories without introducing a backend, and it now refreshes stable `latest/<scene-id>/` aliases for the newest published run of each scene.
+The publish-index workflow builds a browsable catalog over those published directories without introducing a backend, refreshes stable `latest/<scene-id>/` aliases for the newest published run of each scene, and renders those latest links in the catalog itself.
 The batch-run workflow is the first path that feels like a tool instead of a one-off command because it accepts a directory of inputs and refreshes the review catalog automatically.
 The workspace-run workflow removes the long batch command entirely by loading the checked workspace config.
 

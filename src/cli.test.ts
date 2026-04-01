@@ -301,13 +301,21 @@ test("runCli can build a static index for published review directories", async (
   assert.equal(exitCode, 0);
   assert.equal(index.schemaVersion, "framekeep.review-publish-index.v1");
   assert.equal(index.entryCount, 2);
+  assert.equal(index.sceneCount, 1);
   assert.equal(index.entries[0]?.publishedPath, "run-b");
+  assert.equal(index.latestScenes[0]?.sourcePublishedPath, "run-b");
+  assert.equal(index.latestScenes[0]?.aliasPath, "latest/campus-review");
   assert.equal(
-    index.entries[0]?.urls.review,
-    "/review/?primary=%2Fartifacts%2Fpublished%2Frun-b%2Freview-bundle.json"
+    index.latestScenes[0]?.latestUrls.review,
+    "/review/?primary=%2Fartifacts%2Fpublished%2Flatest%2Fcampus-review%2Freview-bundle.json"
   );
   assert.match(html, /Framekeep Published Reviews/);
   assert.match(html, /Open Review/);
+  assert.match(html, /Open Stable Review/);
+  assert.match(
+    html,
+    /\/review\/\?primary=%2Fartifacts%2Fpublished%2Flatest%2Fcampus-review%2Freview-bundle\.json/
+  );
   assert.equal(
     latestManifest.urls.review,
     "/review/?primary=%2Fartifacts%2Fpublished%2Flatest%2Fcampus-review%2Freview-bundle.json"

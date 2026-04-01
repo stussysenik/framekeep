@@ -128,7 +128,7 @@ Review bundles are the preferred shareable format when you want one file that ca
 The publish workflow is the preferred static-hosting or CI handoff when the review app and artifacts live on the same origin. It writes one stable directory with the canonical artifact, review bundle, markdown report, research export, machine-readable manifest, and review URL text file.
 
 The publish-index workflow is the preferred follow-up when the same static root holds more than one published run. It scans the published review manifests, writes a machine-readable catalog, and emits a small HTML page for direct browsing.
-It also refreshes stable `latest/<scene-id>/` review directories so a team can keep one predictable same-origin review URL for the newest run of each scene.
+It also refreshes stable `latest/<scene-id>/` review directories so a team can keep one predictable same-origin review URL for the newest run of each scene, and the generated catalog now surfaces those stable latest links directly.
 
 The batch-run workflow is the preferred local or CI path when several benchmark inputs should be processed together. It reuses the same proof and publish surfaces, then refreshes the published index automatically.
 
@@ -187,6 +187,8 @@ After `publish-index`, the newest review for a scene is also available at a stab
 ```text
 /review/?primary=/artifacts/published/latest/campus-review/review-bundle.json
 ```
+
+The generated `index.html` now surfaces that stable latest link in a dedicated latest-review section, so operators do not need to infer the alias path from docs or directory layout.
 
 ## CI Workflow
 

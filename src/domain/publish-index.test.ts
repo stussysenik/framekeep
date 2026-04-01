@@ -55,6 +55,67 @@ test("buildPublishedReviewIndex sorts entries by publish time and exposes review
   );
 });
 
+test("buildPublishedReviewIndex derives stable latest review links per scene", () => {
+  const olderCampusArtifact = buildBenchmarkArtifact(buildRunInput("campus-older"), {
+    createdAt: "2026-04-02T09:00:00.000Z"
+  });
+  const newerCampusArtifact = buildBenchmarkArtifact(buildRunInput("campus-newer"), {
+    createdAt: "2026-04-02T10:00:00.000Z"
+  });
+  const atriumArtifact = buildBenchmarkArtifact(buildAtriumRunInput("atrium"), {
+    createdAt: "2026-04-02T10:30:00.000Z"
+  });
+  const olderCampusPublish = buildPublishedReviewOutputs(olderCampusArtifact, {
+    publishBasePath: "/artifacts/published/run-a",
+    createdAt: "2026-04-02T09:05:00.000Z"
+  });
+  const newerCampusPublish = buildPublishedReviewOutputs(newerCampusArtifact, {
+    publishBasePath: "/artifacts/published/run-b",
+    createdAt: "2026-04-02T10:05:00.000Z"
+  });
+  const atriumPublish = buildPublishedReviewOutputs(atriumArtifact, {
+    publishBasePath: "/artifacts/published/run-c",
+    createdAt: "2026-04-02T10:35:00.000Z"
+  });
+
+  const index = buildPublishedReviewIndex([
+    {
+      publishedPath: "run-a",
+      manifestPath: "run-a/review-manifest.json",
+      manifest: olderCampusPublish.manifest
+    },
+    {
+      publishedPath: "run-b",
+      manifestPath: "run-b/review-manifest.json",
+      manifest: newerCampusPublish.manifest
+    },
+    {
+      publishedPath: "run-c",
+      manifestPath: "run-c/review-manifest.json",
+      manifest: atriumPublish.manifest
+    }
+  ]);
+
+  assert.equal(index.latestScenes.length, 2);
+  assert.deepEqual(index.latestScenes.map((scene) => scene.scene.id), [
+    "atrium-review",
+    "campus-review"
+  ]);
+
+  const campusLatest = index.latestScenes.find((scene) => scene.scene.id === "campus-review");
+  assert.equal(campusLatest?.runCount, 2);
+  assert.equal(campusLatest?.sourcePublishedPath, "run-b");
+  assert.equal(campusLatest?.aliasPath, "latest/campus-review");
+  assert.equal(
+    campusLatest?.latestUrls.reviewBundle,
+    "/artifacts/published/latest/campus-review/review-bundle.json"
+  );
+  assert.equal(
+    campusLatest?.latestUrls.review,
+    "/review/?primary=%2Fartifacts%2Fpublished%2Flatest%2Fcampus-review%2Freview-bundle.json"
+  );
+});
+
 test("renderPublishedReviewIndexHtml includes scene labels, proof status, and review links", () => {
   const artifact = buildBenchmarkArtifact(buildRunInput("published"), {
     createdAt: "2026-04-02T10:00:00.000Z"
@@ -82,9 +143,15 @@ test("renderPublishedReviewIndexHtml includes scene labels, proof status, and re
   assert.match(html, /Campus Review/);
   assert.match(html, /PASS/);
   assert.match(html, /Open Review/);
+  assert.match(html, /Latest Reviews/);
+  assert.match(html, /Open Stable Review/);
   assert.match(
     html,
     /\/review\/\?primary=%2Fartifacts%2Fpublished%2Frun-a%2Freview-bundle\.json/
+  );
+  assert.match(
+    html,
+    /\/review\/\?primary=%2Fartifacts%2Fpublished%2Flatest%2Fcampus-review%2Freview-bundle\.json/
   );
 });
 
@@ -120,6 +187,49 @@ function buildRunInput(replayChecksum: string): BenchmarkRunInput {
         stages: [
           { name: "update", durationMs: 1.5, budgetMs: 2.4 },
           { name: "render", durationMs: 11.1, budgetMs: 13 }
+        ]
+      }
+    ],
+    thresholds: {
+      absoluteMaxMs: {
+        p95FrameMs: 20
+      }
+    }
+  };
+}
+
+function buildAtriumRunInput(replayChecksum: string): BenchmarkRunInput {
+  return {
+    scene: {
+      id: "atrium-review",
+      name: "Atrium Review",
+      benchmarkTag: "atrium-review",
+      adapter: "three"
+    },
+    runtime: {
+      renderer: "ThreeRenderer",
+      api: "webgl",
+      browser: "Chrome 135",
+      revision: replayChecksum
+    },
+    replay: {
+      checksum: replayChecksum
+    },
+    frames: [
+      {
+        index: 0,
+        phase: "cold",
+        stages: [
+          { name: "update", durationMs: 2.1, budgetMs: 2.6 },
+          { name: "render", durationMs: 11.8, budgetMs: 13 }
+        ]
+      },
+      {
+        index: 1,
+        phase: "warm",
+        stages: [
+          { name: "update", durationMs: 1.7, budgetMs: 2.6 },
+          { name: "render", durationMs: 10.2, budgetMs: 13 }
         ]
       }
     ],
