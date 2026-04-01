@@ -5,20 +5,32 @@ import {
   buildReviewResourceViews,
   compareArtifactsForReview,
 } from "../../../src/domain/review.js";
-import { isBenchmarkArtifact } from "../../../src/domain/artifact.js";
-import { isReviewBundle } from "../../../src/domain/review-bundle.js";
 import type { BenchmarkArtifact, ReviewBundle, RunStatistics } from "../../../src/domain/types.js";
+import { loadReviewSource, parseReviewQuery } from "../../../src/domain/review-source.js";
 
 type LoadedArtifactSlot = "primary" | "comparison";
 
 interface AppState {
-  primary?: BenchmarkArtifact;
-  comparison?: BenchmarkArtifact;
-  primaryBundle?: ReviewBundle;
-  comparisonBundle?: ReviewBundle;
+  primary: BenchmarkArtifact | undefined;
+  comparison: BenchmarkArtifact | undefined;
+  primaryBundle: ReviewBundle | undefined;
+  comparisonBundle: ReviewBundle | undefined;
+  primarySource: string | undefined;
+  comparisonSource: string | undefined;
+  primaryLoading: boolean;
+  comparisonLoading: boolean;
 }
 
-const state: AppState = {};
+const state: AppState = {
+  primary: undefined,
+  comparison: undefined,
+  primaryBundle: undefined,
+  comparisonBundle: undefined,
+  primarySource: undefined,
+  comparisonSource: undefined,
+  primaryLoading: false,
+  comparisonLoading: false
+};
 
 const primaryInput = requireElement<HTMLInputElement>("#primary-file");
 const comparisonInput = requireElement<HTMLInputElement>("#comparison-file");
@@ -38,6 +50,7 @@ primaryInput.addEventListener("change", () => handleFileChange("primary", primar
 comparisonInput.addEventListener("change", () => handleFileChange("comparison", comparisonInput));
 
 render();
+void initializeFromQuery();
 
 async function handleFileChange(slot: LoadedArtifactSlot, input: HTMLInputElement): Promise<void> {
   const file = input.files?.item(0);
@@ -47,38 +60,89 @@ async function handleFileChange(slot: LoadedArtifactSlot, input: HTMLInputElemen
 
   try {
     const parsed = JSON.parse(await file.text()) as unknown;
-
-    if (isBenchmarkArtifact(parsed)) {
-      state[slot] = parsed;
-      if (slot === "primary") {
-        delete state.primaryBundle;
-      } else {
-        delete state.comparisonBundle;
-      }
-      render();
-      return;
-    }
-
-    if (isReviewBundle(parsed)) {
-      if (slot === "primary") {
-        state.primaryBundle = parsed;
-        state.primary = parsed.primaryArtifact;
-        if (parsed.comparisonArtifact) {
-          state.comparison = parsed.comparisonArtifact;
-        }
-      } else {
-        state.comparisonBundle = parsed;
-        state.comparison = parsed.comparisonArtifact ?? parsed.primaryArtifact;
-      }
-
-      render();
-      return;
-    }
-
-    throw new Error("Selected file is not a Framekeep benchmark artifact or review bundle.");
+    const loaded = loadReviewSource(parsed);
+    applyLoadedSource(slot, loaded, `file:${file.name}`);
+    render();
   } catch (error) {
-    renderError(slot, error);
+    renderSlotError(slot, error);
   }
+}
+
+async function initializeFromQuery(): Promise<void> {
+  const query = parseReviewQuery(window.location.search);
+
+  if (!query.primaryUrl && !query.comparisonUrl) {
+    return;
+  }
+
+  if (query.primaryUrl) {
+    await loadRemoteSource("primary", query.primaryUrl);
+  }
+
+  if (query.comparisonUrl) {
+    await loadRemoteSource("comparison", query.comparisonUrl);
+  }
+}
+
+async function loadRemoteSource(slot: LoadedArtifactSlot, sourceUrl: string): Promise<void> {
+  setLoading(slot, sourceUrl);
+
+  try {
+    const resolvedUrl = new URL(sourceUrl, window.location.href);
+    const response = await fetch(resolvedUrl);
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status} ${response.statusText}`.trim());
+    }
+
+    const parsed = (await response.json()) as unknown;
+    const loaded = loadReviewSource(parsed);
+    applyLoadedSource(slot, loaded, resolvedUrl.toString());
+    render();
+  } catch (error) {
+    renderSlotError(slot, error, sourceUrl);
+  }
+}
+
+function applyLoadedSource(
+  slot: LoadedArtifactSlot,
+  loaded: ReturnType<typeof loadReviewSource>,
+  sourceLabel: string
+): void {
+  if (slot === "primary") {
+    state.primary = loaded.primaryArtifact;
+    state.primaryBundle = loaded.bundle;
+    state.primarySource = sourceLabel;
+    state.primaryLoading = false;
+
+    if (loaded.comparisonArtifact && !hasExplicitComparisonSource()) {
+      state.comparison = loaded.comparisonArtifact;
+      state.comparisonBundle = undefined;
+      state.comparisonSource = `${sourceLabel} (embedded comparison)`;
+    } else if (!loaded.comparisonArtifact && isEmbeddedComparisonSource(state.comparisonSource)) {
+      state.comparison = undefined;
+      state.comparisonBundle = undefined;
+      state.comparisonSource = undefined;
+    }
+
+    return;
+  }
+
+  state.comparison = loaded.comparisonArtifact ?? loaded.primaryArtifact;
+  state.comparisonBundle = loaded.bundle;
+  state.comparisonSource = sourceLabel;
+  state.comparisonLoading = false;
+}
+
+function setLoading(slot: LoadedArtifactSlot, sourceUrl: string): void {
+  if (slot === "primary") {
+    state.primaryLoading = true;
+    state.primarySource = sourceUrl;
+  } else {
+    state.comparisonLoading = true;
+    state.comparisonSource = sourceUrl;
+  }
+
+  render();
 }
 
 function render(): void {
@@ -127,13 +191,28 @@ function render(): void {
     : emptyState("Load a second artifact to compare runs.");
 }
 
-function renderError(slot: LoadedArtifactSlot, error: unknown): void {
+function renderSlotError(
+  slot: LoadedArtifactSlot,
+  error: unknown,
+  sourceLabel?: string
+): void {
   const message = error instanceof Error ? error.message : String(error);
+  const formatted = sourceLabel ? `Failed to load ${sourceLabel}: ${message}` : message;
   if (slot === "primary") {
-    primaryStatus.textContent = message;
+    state.primaryLoading = false;
+    primaryStatus.textContent = formatted;
   } else {
-    comparisonStatus.textContent = message;
+    state.comparisonLoading = false;
+    comparisonStatus.textContent = formatted;
   }
+}
+
+function hasExplicitComparisonSource(): boolean {
+  return state.comparisonSource !== undefined && !isEmbeddedComparisonSource(state.comparisonSource);
+}
+
+function isEmbeddedComparisonSource(sourceLabel?: string): boolean {
+  return sourceLabel?.endsWith("(embedded comparison)") === true;
 }
 
 function describeArtifact(artifact: BenchmarkArtifact): string {
@@ -143,17 +222,23 @@ function describeArtifact(artifact: BenchmarkArtifact): string {
 function describeLoadedStatus(slot: LoadedArtifactSlot): string {
   const artifact = state[slot];
   const bundle = slot === "primary" ? state.primaryBundle : state.comparisonBundle;
+  const source = slot === "primary" ? state.primarySource : state.comparisonSource;
+  const loading = slot === "primary" ? state.primaryLoading : state.comparisonLoading;
+
+  if (loading) {
+    return `Loading ${source ?? "review document"}...`;
+  }
 
   if (artifact && bundle) {
-    return `${describeArtifact(artifact)} • bundle ${bundle.metadata.primaryArtifactId}`;
+    return `${describeArtifact(artifact)} • bundle ${bundle.metadata.primaryArtifactId}${source ? ` • ${source}` : ""}`;
   }
 
   if (artifact) {
-    return describeArtifact(artifact);
+    return `${describeArtifact(artifact)}${source ? ` • ${source}` : ""}`;
   }
 
   if (bundle) {
-    return `bundle ${bundle.metadata.primaryArtifactId} • ${bundle.primaryArtifact.scene.id}`;
+    return `bundle ${bundle.metadata.primaryArtifactId} • ${bundle.primaryArtifact.scene.id}${source ? ` • ${source}` : ""}`;
   }
 
   return "No artifact loaded";

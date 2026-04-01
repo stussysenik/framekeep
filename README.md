@@ -142,6 +142,15 @@ The review app can load either a raw benchmark artifact or a review bundle JSON 
 
 When the review bundle workflow is enabled, it is the preferred handoff format for daily use because it keeps the proof record, derived report, and review context together without changing the canonical artifact.
 
+You can also open the review app against same-origin JSON URLs for CI artifact browsing or static hosting:
+
+```text
+/review/?primary=/artifacts/cad-campus.review-bundle.json
+/review/?primary=/artifacts/cad-campus.review-bundle.json&comparison=/artifacts/cad-campus.accepted.json
+```
+
+The `primary` and `comparison` query parameters can point at either a raw artifact JSON or a review bundle JSON, which makes it easy to share a link instead of a local file.
+
 See [three-adapter-adoption.md](/Users/s3nik/Desktop/framekeep/docs/three-adapter-adoption.md) for the current `three.js` integration and CI workflow.
 See [benchmark-corpus.md](/Users/s3nik/Desktop/framekeep/docs/benchmark-corpus.md) for the first corpus and first-demo acceptance shape.
 See [release-workflow.md](/Users/s3nik/Desktop/framekeep/docs/release-workflow.md) for the git, branch, worktree, and semantic-release workflow.

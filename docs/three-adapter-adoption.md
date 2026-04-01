@@ -76,6 +76,15 @@ npm run research:summary
 
 Review bundles are the preferred shareable format when you want one file that captures the canonical artifact plus the derived operator outputs. That makes them easier to attach to CI artifacts, hand to a teammate, or archive alongside a bug report without losing the proof context.
 
+If the review app is deployed on the same origin as the artifacts, you can open it with URL parameters instead of downloading files first:
+
+```text
+/review/?primary=/artifacts/cad-campus.review-bundle.json
+/review/?primary=/artifacts/cad-campus.review-bundle.json&comparison=/artifacts/cad-campus.accepted.json
+```
+
+The query parameters accept either a raw benchmark artifact or a review bundle. That makes the review surface useful for static hosting, CI artifact links, and shared bug reports without changing the canonical artifact format.
+
 ## CI Workflow
 
 Use the accepted-baseline manifest in CI and rely on the Framekeep exit code:
