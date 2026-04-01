@@ -4,16 +4,18 @@ import {
   buildReviewPassGraph,
   buildReviewResourceViews,
   compareArtifactsForReview,
-  isBenchmarkArtifact,
-  type BenchmarkArtifact,
-  type RunStatistics
-} from "../../../src/index.js";
+} from "../../../src/domain/review.js";
+import { isBenchmarkArtifact } from "../../../src/domain/artifact.js";
+import { isReviewBundle } from "../../../src/domain/review-bundle.js";
+import type { BenchmarkArtifact, ReviewBundle, RunStatistics } from "../../../src/domain/types.js";
 
 type LoadedArtifactSlot = "primary" | "comparison";
 
 interface AppState {
   primary?: BenchmarkArtifact;
   comparison?: BenchmarkArtifact;
+  primaryBundle?: ReviewBundle;
+  comparisonBundle?: ReviewBundle;
 }
 
 const state: AppState = {};
@@ -27,6 +29,7 @@ const summaryTitle = requireElement<HTMLElement>("#summary-title");
 const summaryOutput = requireElement<HTMLElement>("#summary-output");
 const proofPills = requireElement<HTMLElement>("#proof-pills");
 const graphOutput = requireElement<HTMLElement>("#graph-output");
+const bundleOutput = requireElement<HTMLElement>("#bundle-output");
 const resourcesOutput = requireElement<HTMLElement>("#resources-output");
 const findingsOutput = requireElement<HTMLElement>("#findings-output");
 const comparisonOutput = requireElement<HTMLElement>("#comparison-output");
@@ -44,12 +47,35 @@ async function handleFileChange(slot: LoadedArtifactSlot, input: HTMLInputElemen
 
   try {
     const parsed = JSON.parse(await file.text()) as unknown;
-    if (!isBenchmarkArtifact(parsed)) {
-      throw new Error("Selected file is not a Framekeep benchmark artifact.");
+
+    if (isBenchmarkArtifact(parsed)) {
+      state[slot] = parsed;
+      if (slot === "primary") {
+        delete state.primaryBundle;
+      } else {
+        delete state.comparisonBundle;
+      }
+      render();
+      return;
     }
 
-    state[slot] = parsed;
-    render();
+    if (isReviewBundle(parsed)) {
+      if (slot === "primary") {
+        state.primaryBundle = parsed;
+        state.primary = parsed.primaryArtifact;
+        if (parsed.comparisonArtifact) {
+          state.comparison = parsed.comparisonArtifact;
+        }
+      } else {
+        state.comparisonBundle = parsed;
+        state.comparison = parsed.comparisonArtifact ?? parsed.primaryArtifact;
+      }
+
+      render();
+      return;
+    }
+
+    throw new Error("Selected file is not a Framekeep benchmark artifact or review bundle.");
   } catch (error) {
     renderError(slot, error);
   }
@@ -60,8 +86,8 @@ function render(): void {
   const comparison = state.comparison;
   const compareMode = Boolean(primary && comparison);
 
-  primaryStatus.textContent = primary ? describeArtifact(primary) : "No artifact loaded";
-  comparisonStatus.textContent = comparison ? describeArtifact(comparison) : "No artifact loaded";
+  primaryStatus.textContent = describeLoadedStatus("primary");
+  comparisonStatus.textContent = describeLoadedStatus("comparison");
   modeStatus.textContent = compareMode
     ? "Compare mode active"
     : primary
@@ -76,6 +102,7 @@ function render(): void {
     summaryOutput.textContent = "Load an artifact to see proof and metric summary.";
     proofPills.innerHTML = "";
     graphOutput.innerHTML = emptyState("Load a benchmark artifact to render its pass graph.");
+    bundleOutput.innerHTML = emptyState("Load a bundle to review embedded metadata and outputs.");
     resourcesOutput.innerHTML = emptyState(
       "Load a benchmark artifact to inspect resource ownership."
     );
@@ -92,6 +119,7 @@ function render(): void {
   summaryOutput.textContent = formatSummary(artifact);
   proofPills.innerHTML = renderProofPills(artifact);
   graphOutput.innerHTML = renderGraph(artifact);
+  bundleOutput.innerHTML = renderBundlePanel();
   resourcesOutput.innerHTML = renderResources(artifact);
   findingsOutput.innerHTML = renderFindings(artifact);
   comparisonOutput.innerHTML = compareMode && primary && comparison
@@ -110,6 +138,37 @@ function renderError(slot: LoadedArtifactSlot, error: unknown): void {
 
 function describeArtifact(artifact: BenchmarkArtifact): string {
   return `${artifact.scene.id} • ${artifact.proof.status.toUpperCase()} • ${artifact.metrics.frameCount} frames`;
+}
+
+function describeLoadedStatus(slot: LoadedArtifactSlot): string {
+  const artifact = state[slot];
+  const bundle = slot === "primary" ? state.primaryBundle : state.comparisonBundle;
+
+  if (artifact && bundle) {
+    return `${describeArtifact(artifact)} • bundle ${bundle.metadata.primaryArtifactId}`;
+  }
+
+  if (artifact) {
+    return describeArtifact(artifact);
+  }
+
+  if (bundle) {
+    return `bundle ${bundle.metadata.primaryArtifactId} • ${bundle.primaryArtifact.scene.id}`;
+  }
+
+  return "No artifact loaded";
+}
+
+function describeBundle(bundle: ReviewBundle): string {
+  const outputs: string[] = [];
+  if (bundle.markdownReport) {
+    outputs.push("report");
+  }
+  if (bundle.researchExport) {
+    outputs.push("research");
+  }
+
+  return `${bundle.metadata.primaryArtifactId} • ${outputs.length > 0 ? outputs.join(" + ") : "no derived outputs"}`;
 }
 
 function formatSummary(artifact: BenchmarkArtifact): string {
@@ -148,6 +207,49 @@ function formatSummary(artifact: BenchmarkArtifact): string {
   }
 
   return lines.join("\n");
+}
+
+function renderBundlePanel(): string {
+  const bundles = [
+    { label: "Primary bundle", bundle: state.primaryBundle },
+    { label: "Comparison bundle", bundle: state.comparisonBundle }
+  ].filter((entry): entry is { label: string; bundle: ReviewBundle } => Boolean(entry.bundle));
+
+  if (bundles.length === 0) {
+    return emptyState("Load a review bundle to inspect embedded metadata and outputs.");
+  }
+
+  const sections = bundles.map(({ label, bundle }) => {
+    const outputs: string[] = [];
+    if (bundle.markdownReport) {
+      outputs.push("Markdown report embedded");
+    }
+    if (bundle.researchExport) {
+      outputs.push("Research export embedded");
+    }
+    if (bundle.comparisonArtifact) {
+      outputs.push(`Comparison artifact: ${bundle.comparisonArtifact.scene.id}`);
+    }
+    return `
+      <article class="bundle-card">
+        <div class="bundle-top">
+          <div>
+            <div class="eyebrow">${escapeHtml(label)}</div>
+            <strong>${escapeHtml(bundle.metadata.primaryArtifactId)}</strong>
+          </div>
+          <span>${escapeHtml(bundle.createdAt)}</span>
+        </div>
+        <div class="bundle-meta">source ${escapeHtml(bundle.metadata.primaryArtifactId)}</div>
+        <div class="bundle-meta">primary ${escapeHtml(bundle.primaryArtifact.scene.id)} • replay ${escapeHtml(bundle.primaryArtifact.replay.checksum)}</div>
+        <div class="bundle-meta">${escapeHtml(describeBundle(bundle))}</div>
+        <div class="bundle-meta">${escapeHtml(outputs.length > 0 ? outputs.join(" • ") : "No embedded outputs")}</div>
+        ${bundle.markdownReport ? `<details><summary>Report preview</summary><pre class="mono bundle-preview">${escapeHtml(previewText(bundle.markdownReport, 18))}</pre></details>` : ""}
+        ${bundle.researchExport ? `<details><summary>Research preview</summary><pre class="mono bundle-preview">${escapeHtml(previewText(bundle.researchExport, 18))}</pre></details>` : ""}
+      </article>
+    `;
+  });
+
+  return sections.join("");
 }
 
 function renderProofPills(artifact: BenchmarkArtifact): string {
@@ -358,6 +460,13 @@ function renderComparison(primary: BenchmarkArtifact, comparison: BenchmarkArtif
       <pre>${escapeHtml(removedFindingLines.join("\n"))}</pre>
     </div>
   `;
+}
+
+function previewText(text: string, maxLines: number): string {
+  return text
+    .split(/\r?\n/u)
+    .slice(0, maxLines)
+    .join("\n");
 }
 
 function pill(label: string, kind: "success" | "danger" | "warn" | "neutral"): string {

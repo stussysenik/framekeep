@@ -100,6 +100,14 @@ Run the daily operator path from one benchmark capture:
 npm run example:daily-run
 ```
 
+Generate a self-contained review bundle from the same run:
+
+```bash
+npm run example:review-bundle
+```
+
+The review-bundle workflow packages the canonical artifact together with the derived operator outputs so one file can be shared in CI, bug reports, or design-partner reviews.
+
 Or invoke the CLI directly:
 
 ```bash
@@ -129,6 +137,10 @@ Run the browser review app:
 ```bash
 npm run review:dev
 ```
+
+The review app can load either a raw benchmark artifact or a review bundle JSON file.
+
+When the review bundle workflow is enabled, it is the preferred handoff format for daily use because it keeps the proof record, derived report, and review context together without changing the canonical artifact.
 
 See [three-adapter-adoption.md](/Users/s3nik/Desktop/framekeep/docs/three-adapter-adoption.md) for the current `three.js` integration and CI workflow.
 See [benchmark-corpus.md](/Users/s3nik/Desktop/framekeep/docs/benchmark-corpus.md) for the first corpus and first-demo acceptance shape.

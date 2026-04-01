@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import { buildBenchmarkArtifact } from "./domain/artifact.js";
 import { isBaselineManifest } from "./domain/baselines.js";
+import { isReviewBundle } from "./domain/review-bundle.js";
 import { runCli } from "./cli.js";
 import type { BenchmarkArtifact, BenchmarkRunInput } from "./domain/types.js";
 
@@ -105,6 +106,57 @@ test("runCli can emit bundled operator outputs during a benchmark run", async ()
   assert.match(researchExport, /\(:schema-version "framekeep\.research\.v1"/);
   assert.equal(messages.some((message) => message.includes("markdown report:")), true);
   assert.equal(messages.some((message) => message.includes("research export:")), true);
+});
+
+test("runCli can emit a self-contained review bundle during a benchmark run", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "framekeep-cli-"));
+  const baselinePath = join(directory, "baseline.json");
+  const inputPath = join(directory, "input.json");
+  const outputPath = join(directory, "artifact.json");
+  const bundlePath = join(directory, "review-bundle.json");
+  const messages: string[] = [];
+
+  const baseline = buildBenchmarkArtifact(buildPassingInput(), {
+    createdAt: "2026-04-01T15:00:00.000Z"
+  });
+
+  await writeFile(baselinePath, `${JSON.stringify(baseline, null, 2)}\n`, "utf8");
+  await writeFile(inputPath, `${JSON.stringify(buildPassingInput(), null, 2)}\n`, "utf8");
+
+  const exitCode = await runCli(
+    [
+      "run",
+      inputPath,
+      "--baseline",
+      baselinePath,
+      "--out",
+      outputPath,
+      "--review-bundle-out",
+      bundlePath,
+      "--include-capture-summary"
+    ],
+    {
+      stdout(message) {
+        messages.push(message);
+      },
+      stderr(message) {
+        messages.push(message);
+      }
+    }
+  );
+
+  const bundle = JSON.parse(await readFile(bundlePath, "utf8")) as unknown;
+
+  assert.equal(exitCode, 0);
+  assert.equal(isReviewBundle(bundle), true);
+  if (isReviewBundle(bundle)) {
+    assert.equal(bundle.metadata.includedComparisonArtifact, true);
+    assert.equal(bundle.metadata.includesCaptureSummary, true);
+    assert.equal(bundle.comparisonArtifact?.createdAt, "2026-04-01T15:00:00.000Z");
+    assert.match(bundle.markdownReport, /## Capture Summary/);
+    assert.match(bundle.researchExport, /\(:schema-version "framekeep\.research\.v1"/);
+  }
+  assert.equal(messages.some((message) => message.includes("review bundle:")), true);
 });
 
 test("runCli exports a Lisp-readable research dataset from an artifact", async () => {

@@ -60,17 +60,21 @@ const artifact = session.buildArtifact(acceptedBaselineArtifact);
 2. Accept it into the manifest.
 3. Run later captures against the manifest.
 4. Use the one-command daily path when you want the artifact, markdown report, and research export from the same run.
-5. Fall back to standalone report or research commands only when you need to regenerate derived outputs.
+5. Use a review bundle when you want the artifact, report, and review context to travel together as one CI-friendly handoff.
+6. Fall back to standalone report or research commands only when you need to regenerate derived outputs.
 
 ```bash
 npm run example:baseline
 npm run example:accept-baseline
 npm run example:manifest-run
 npm run example:daily-run
+npm run example:review-bundle
 npm run example:report
 npm run example:research
 npm run research:summary
 ```
+
+Review bundles are the preferred shareable format when you want one file that captures the canonical artifact plus the derived operator outputs. That makes them easier to attach to CI artifacts, hand to a teammate, or archive alongside a bug report without losing the proof context.
 
 ## CI Workflow
 

@@ -11,6 +11,7 @@ import {
 } from "./domain/baselines.js";
 import { buildArtifactId } from "./domain/proof.js";
 import { buildArtifactMarkdownReport } from "./domain/report.js";
+import { buildReviewBundle } from "./domain/review-bundle.js";
 import { serializeArtifactForResearch } from "./domain/research.js";
 import type { BenchmarkArtifact, BenchmarkRunInput, MetricComparison } from "./domain/types.js";
 
@@ -161,6 +162,24 @@ async function runBenchmarkCommand(argv: string[], io: CliIO): Promise<number> {
     io.stdout(`research export: ${researchPath}`);
   }
 
+  if (parsed.reviewBundleOutputPath) {
+    const bundlePath = resolve(parsed.reviewBundleOutputPath);
+    await mkdir(dirname(bundlePath), { recursive: true });
+    await writeFile(
+      bundlePath,
+      `${JSON.stringify(
+        buildReviewBundle(artifact, {
+          ...(baseline.artifact ? { comparisonArtifact: baseline.artifact } : {}),
+          includeCaptureSummary: parsed.includeCaptureSummary
+        }),
+        null,
+        2
+      )}\n`,
+      "utf8"
+    );
+    io.stdout(`review bundle: ${bundlePath}`);
+  }
+
   io.stdout(renderArtifactSummary(artifact, outputPath));
   return artifact.proof.status === "pass" ? 0 : 1;
 }
@@ -233,6 +252,7 @@ function parseRunArguments(argv: string[]):
       manifestPath?: string;
       reportMarkdownOutputPath?: string;
       researchOutputPath?: string;
+      reviewBundleOutputPath?: string;
       includeCaptureSummary: boolean;
     }
   | { error: string } {
@@ -247,6 +267,7 @@ function parseRunArguments(argv: string[]):
   let manifestPath: string | undefined;
   let reportMarkdownOutputPath: string | undefined;
   let researchOutputPath: string | undefined;
+  let reviewBundleOutputPath: string | undefined;
   let includeCaptureSummary = false;
 
   for (let index = 0; index < rest.length; index += 1) {
@@ -303,6 +324,16 @@ function parseRunArguments(argv: string[]):
       continue;
     }
 
+    if (argument === "--review-bundle-out") {
+      if (!next) {
+        return { error: "Missing value after --review-bundle-out." };
+      }
+
+      reviewBundleOutputPath = next;
+      index += 1;
+      continue;
+    }
+
     if (argument === "--include-capture-summary") {
       includeCaptureSummary = true;
       continue;
@@ -311,8 +342,10 @@ function parseRunArguments(argv: string[]):
     return { error: `Unknown argument: ${argument}` };
   }
 
-  if (includeCaptureSummary && !reportMarkdownOutputPath) {
-    return { error: "--include-capture-summary requires --report-markdown-out." };
+  if (includeCaptureSummary && !reportMarkdownOutputPath && !reviewBundleOutputPath) {
+    return {
+      error: "--include-capture-summary requires --report-markdown-out or --review-bundle-out."
+    };
   }
 
   return {
@@ -322,6 +355,7 @@ function parseRunArguments(argv: string[]):
     ...(manifestPath ? { manifestPath } : {}),
     ...(reportMarkdownOutputPath ? { reportMarkdownOutputPath } : {}),
     ...(researchOutputPath ? { researchOutputPath } : {}),
+    ...(reviewBundleOutputPath ? { reviewBundleOutputPath } : {}),
     includeCaptureSummary
   };
 }
@@ -600,7 +634,7 @@ function renderHelp(): string {
     "",
     "Usage:",
     "  framekeep run <input.json> [--baseline <artifact.json>] [--manifest <manifest.json>] [--out <artifact.json>]",
-    "    [--report-markdown-out <report.md>] [--research-out <artifact.sexp>]",
+    "    [--report-markdown-out <report.md>] [--research-out <artifact.sexp>] [--review-bundle-out <bundle.json>]",
     "    [--include-capture-summary]",
     "  framekeep export-research <artifact.json> [--out <artifact.sexp>]",
     "  framekeep report-markdown <artifact.json> [--out <report.md>] [--include-capture-summary]",
@@ -608,7 +642,7 @@ function renderHelp(): string {
     "",
     "The run command loads a benchmark input, computes p50/p95/p99 and variance metrics,",
     "evaluates proof thresholds, and writes a stable JSON artifact for local review or CI.",
-    "It can also emit a Markdown operator report and Lisp-readable research export from the same run.",
+    "It can also emit a Markdown operator report, Lisp-readable research export, and self-contained review bundle from the same run.",
     "The export-research command turns an artifact into a Lisp-readable S-expression dataset.",
     "The report-markdown command turns an artifact into a review-friendly Markdown report.",
     "The accept-baseline command stores an artifact in the accepted-baseline manifest for later runs."

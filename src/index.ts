@@ -8,6 +8,7 @@ export {
 } from "./domain/baselines.js";
 export { buildArtifactId, evaluateProof } from "./domain/proof.js";
 export { buildArtifactMarkdownReport } from "./domain/report.js";
+export { buildReviewBundle, isReviewBundle } from "./domain/review-bundle.js";
 export {
   buildReviewPassGraph,
   buildReviewResourceViews,
@@ -39,6 +40,7 @@ export type {
   PassRecord,
   ReplayRecord,
   ResourceRecord,
+  ReviewBundle,
   RunStatistics,
   RuntimeDescriptor,
   StageSample

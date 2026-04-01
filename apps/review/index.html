@@ -19,13 +19,13 @@
       <section class="loaders">
         <label class="file-card">
           <span class="file-label">Primary Artifact</span>
-          <span class="file-hint">JSON benchmark artifact from capture or CI</span>
+          <span class="file-hint">JSON benchmark artifact or review bundle from capture or CI</span>
           <input id="primary-file" type="file" accept=".json,application/json" />
         </label>
 
         <label class="file-card">
           <span class="file-label">Comparison Artifact</span>
-          <span class="file-hint">Optional second artifact for before/after analysis</span>
+          <span class="file-hint">Optional second artifact or review bundle for before/after analysis</span>
           <input id="comparison-file" type="file" accept=".json,application/json" />
         </label>
       </section>
@@ -55,6 +55,16 @@
             <div class="pill-row" id="proof-pills"></div>
           </div>
           <pre id="summary-output" class="mono">Load an artifact to see proof and metric summary.</pre>
+        </section>
+
+        <section class="panel panel-bundle">
+          <div class="panel-heading">
+            <div>
+              <div class="eyebrow">Review Bundle</div>
+              <h2>Embedded metadata and outputs</h2>
+            </div>
+          </div>
+          <div id="bundle-output" class="bundle"></div>
         </section>
 
         <section class="panel panel-graph">

@@ -39,6 +39,7 @@
     "example:accept-baseline": "tsx src/cli.ts accept-baseline artifacts/cad-campus.accepted.json --manifest baselines/manifest.json --copy-to baselines/artifacts --accepted-at 2026-04-01T20:00:00.000Z --revision initial-corpus",
     "example:manifest-run": "tsx src/cli.ts run examples/cad-campus.current.input.json --manifest baselines/manifest.json --out artifacts/cad-campus.manifest-run.json",
     "example:daily-run": "tsx src/cli.ts run examples/cad-campus.current.input.json --manifest baselines/manifest.json --out artifacts/cad-campus.daily-run.json --report-markdown-out artifacts/cad-campus.daily-run.md --research-out artifacts/cad-campus.daily-run.sexp --include-capture-summary",
+    "example:review-bundle": "tsx src/cli.ts run examples/cad-campus.current.input.json --baseline artifacts/cad-campus.accepted.json --out artifacts/cad-campus.review-bundle.artifact.json --review-bundle-out artifacts/cad-campus.review-bundle.json --include-capture-summary",
     "demo:dev": "vite --config apps/demo-three/vite.config.ts",
     "demo:build": "vite build --config apps/demo-three/vite.config.ts",
     "demo:typecheck": "tsc -p apps/demo-three/tsconfig.json --noEmit",

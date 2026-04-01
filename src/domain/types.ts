@@ -195,3 +195,18 @@ export interface BenchmarkArtifact {
     resources: ResourceRecord[];
   };
 }
+
+export interface ReviewBundle {
+  schemaVersion: "framekeep.review-bundle.v1";
+  createdAt: string;
+  metadata: {
+    primaryArtifactId: string;
+    comparisonArtifactId?: string;
+    includedComparisonArtifact: boolean;
+    includesCaptureSummary: boolean;
+  };
+  primaryArtifact: BenchmarkArtifact;
+  comparisonArtifact?: BenchmarkArtifact;
+  markdownReport: string;
+  researchExport: string;
+}
