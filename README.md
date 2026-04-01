@@ -197,3 +197,5 @@ The workspace-run workflow removes the long batch command entirely by loading th
 See `docs/three-adapter-adoption.md` for the current `three.js` integration and CI workflow.
 See `docs/benchmark-corpus.md` for the first corpus and first-demo acceptance shape.
 See `docs/release-workflow.md` for the git, branch, worktree, and semantic-release workflow.
+
+The hosted private GitHub repository now runs the Node-based CI path through GitHub Actions. The current account plan does not allow branch protection or rulesets on this private repo, so hosted governance still relies on feature branches and CI rather than enforced `main` protection.

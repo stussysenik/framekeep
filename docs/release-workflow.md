@@ -71,10 +71,39 @@ Typical flow:
 3. Keep commits small and conventionally named.
 4. Merge back to `main` once validation passes.
 
+## Hosted GitHub
+
+- Hosted remote: `github`
+- Repository: `https://github.com/stussysenik/framekeep`
+- Visibility: private
+
+GitHub Actions now runs the hosted Node-based verification path on pushes and pull requests:
+
+- `npm run check`
+- `npm test`
+- `npm run build`
+- `npm run demo:typecheck`
+- `npm run review:typecheck`
+- `npm run demo:build`
+- `npm run review:build`
+- `npm run workspace:run`
+
+## Branch Protection Limitation
+
+The current GitHub account plan does not allow branch protection or repository rulesets on this private repository.
+
+That means:
+
+- `main` is not GitHub-protected today
+- the repository relies on feature branches, worktrees, conventional commits, and Actions CI for discipline
+- if the account plan changes later, branch protection should be enabled for `main` immediately
+
+This limitation is hosted-governance only. It does not change the local release workflow or the repo's expectation that changes land through reviewed, validated feature branches.
+
 ## Semantic Release Notes
 
 - `semantic-release` can only publish when the repository is connected to a real remote.
-- A later release setup will need the appropriate token for the hosting provider and package registry.
+- GitHub hosting now exists, but a later release setup will still need the appropriate token for package publication.
 - Framekeep already includes `release.config.mjs`, `commitlint.config.mjs`, and a repo-local `commit-msg` hook so the local workflow stays compatible with that future setup.
 - Use `npm run release:dry-run` on `main` to preview the next release without publishing.
 
