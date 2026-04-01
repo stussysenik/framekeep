@@ -292,6 +292,103 @@ test("runCli can build a static index for published review directories", async (
   assert.equal(messages.some((message) => message.includes("review catalog:")), true);
 });
 
+test("runCli can batch-run a directory of benchmark inputs and refresh the publish index", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "framekeep-cli-"));
+  const inputRoot = join(directory, "inputs");
+  const artifactsRoot = join(directory, "artifacts", "batch");
+  const publishRoot = join(directory, "artifacts", "published");
+  const messages: string[] = [];
+
+  await mkdir(join(inputRoot, "campus"), { recursive: true });
+  await writeFile(
+    join(inputRoot, "campus", "cad.input.json"),
+    `${JSON.stringify(buildPassingInput(), null, 2)}\n`,
+    "utf8"
+  );
+  await writeFile(
+    join(inputRoot, "atrium.input.json"),
+    `${JSON.stringify(buildAlternativePassingInput(), null, 2)}\n`,
+    "utf8"
+  );
+
+  const exitCode = await runCli(
+    [
+      "batch-run",
+      inputRoot,
+      "--artifacts-dir",
+      artifactsRoot,
+      "--publish-root",
+      publishRoot,
+      "--publish-base-path",
+      "/artifacts/published",
+      "--review-app-path",
+      "/review/",
+      "--root-label",
+      "Batch Reviews",
+      "--include-capture-summary"
+    ],
+    {
+      stdout(message) {
+        messages.push(message);
+      },
+      stderr(message) {
+        messages.push(message);
+      }
+    }
+  );
+
+  const batchArtifact = JSON.parse(
+    await readFile(join(artifactsRoot, "campus", "cad.artifact.json"), "utf8")
+  ) as BenchmarkArtifact;
+  const secondArtifact = JSON.parse(
+    await readFile(join(artifactsRoot, "atrium.artifact.json"), "utf8")
+  ) as BenchmarkArtifact;
+  const index = JSON.parse(
+    await readFile(join(publishRoot, "review-index.json"), "utf8")
+  ) as PublishedReviewIndex;
+  const html = await readFile(join(publishRoot, "index.html"), "utf8");
+
+  assert.equal(exitCode, 0);
+  assert.equal(batchArtifact.scene.id, "campus-review");
+  assert.equal(secondArtifact.scene.id, "atrium-review");
+  assert.equal(index.entryCount, 2);
+  assert.equal(index.rootLabel, "Batch Reviews");
+  assert.equal(
+    index.entries.some((entry) => entry.publishedPath === "campus/cad"),
+    true
+  );
+  assert.equal(
+    index.entries.some((entry) => entry.publishedPath === "atrium"),
+    true
+  );
+  assert.match(html, /Batch Reviews/);
+  assert.equal(messages.some((message) => message.includes("batch summary: 2 inputs")), true);
+  assert.equal(messages.some((message) => message.includes("review index:")), true);
+});
+
+test("runCli batch-run returns a clear error when no benchmark inputs are found", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "framekeep-cli-"));
+  const inputRoot = join(directory, "inputs");
+  const messages: string[] = [];
+
+  await mkdir(inputRoot, { recursive: true });
+
+  const exitCode = await runCli(["batch-run", inputRoot], {
+    stdout(message) {
+      messages.push(message);
+    },
+    stderr(message) {
+      messages.push(message);
+    }
+  });
+
+  assert.equal(exitCode, 1);
+  assert.equal(
+    messages.some((message) => message.includes("No benchmark input files found")),
+    true
+  );
+});
+
 test("runCli publish-index returns a clear error when no manifests are found", async () => {
   const directory = await mkdtemp(join(tmpdir(), "framekeep-cli-"));
   const publishRoot = join(directory, "published");
@@ -541,6 +638,29 @@ function buildPassingInput(): BenchmarkRunInput {
         releasedFrame: 5,
         expectedLifetime: "transient"
       }
+    ]
+  };
+}
+
+function buildAlternativePassingInput(): BenchmarkRunInput {
+  return {
+    ...buildPassingInput(),
+    scene: {
+      id: "atrium-review",
+      name: "Atrium Review",
+      benchmarkTag: "atrium-review",
+      adapter: "three"
+    },
+    replay: {
+      checksum: "atrium-checksum"
+    },
+    frames: [
+      makeFrame(0, "cold", [1.6, 2.2, 12.1, 1.1]),
+      makeFrame(1, "cold", [1.5, 2.1, 12.0, 1.1]),
+      makeFrame(2, "warm", [1.3, 1.8, 10.2, 1.0]),
+      makeFrame(3, "warm", [1.3, 1.9, 10.1, 1.0]),
+      makeFrame(4, "warm", [1.2, 1.8, 10.1, 1.0]),
+      makeFrame(5, "warm", [1.3, 1.8, 10.2, 1.0])
     ]
   };
 }

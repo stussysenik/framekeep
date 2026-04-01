@@ -63,7 +63,8 @@ const artifact = session.buildArtifact(acceptedBaselineArtifact);
 5. Use a review bundle when you want the artifact, report, and review context to travel together as one CI-friendly handoff.
 6. Use the publish workflow when CI or static hosting should expose a review-ready directory and link file.
 7. Build a publish index when one static root should expose multiple runs over time.
-8. Fall back to standalone report or research commands only when you need to regenerate derived outputs.
+8. Use batch-run when a directory of benchmark inputs should flow through the same operator path.
+9. Fall back to standalone report or research commands only when you need to regenerate derived outputs.
 
 ```bash
 npm run example:baseline
@@ -73,6 +74,7 @@ npm run example:daily-run
 npm run example:review-bundle
 npm run example:publish-review
 npm run example:publish-index
+npm run example:batch-run
 npm run example:report
 npm run example:research
 npm run research:summary
@@ -83,6 +85,8 @@ Review bundles are the preferred shareable format when you want one file that ca
 The publish workflow is the preferred static-hosting or CI handoff when the review app and artifacts live on the same origin. It writes one stable directory with the canonical artifact, review bundle, markdown report, research export, machine-readable manifest, and review URL text file.
 
 The publish-index workflow is the preferred follow-up when the same static root holds more than one published run. It scans the published review manifests, writes a machine-readable catalog, and emits a small HTML page for direct browsing.
+
+The batch-run workflow is the preferred local or CI path when several benchmark inputs should be processed together. It reuses the same proof and publish surfaces, then refreshes the published index automatically.
 
 If the review app is deployed on the same origin as the artifacts, you can open it with URL parameters instead of downloading files first:
 
@@ -112,6 +116,18 @@ npx tsx src/cli.ts publish-index artifacts/published \
   --out artifacts/published/review-index.json \
   --html-out artifacts/published/index.html \
   --root-label "Framekeep Published Reviews"
+```
+
+For a directory of benchmark inputs, use the batch operator path:
+
+```bash
+npx tsx src/cli.ts batch-run examples \
+  --artifacts-dir artifacts/batch \
+  --publish-root artifacts/published/batch \
+  --publish-base-path /artifacts/published/batch \
+  --review-app-path /review/ \
+  --root-label "Framekeep Batch Reviews" \
+  --include-capture-summary
 ```
 
 ## CI Workflow

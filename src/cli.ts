@@ -2,6 +2,8 @@ import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 
 import { buildBenchmarkArtifact, isBenchmarkArtifact } from "./domain/artifact.js";
+import { buildBatchRunTargets } from "./domain/batch.js";
+import { discoverBatchBenchmarkInputs } from "./domain/batch.node.js";
 import {
   createBaselineManifestEntry,
   createEmptyBaselineManifest,
@@ -36,6 +38,10 @@ export async function runCli(argv: string[], io: CliIO = defaultCliIO): Promise<
 
   if (command === "run") {
     return runBenchmarkCommand(rest, io);
+  }
+
+  if (command === "batch-run") {
+    return batchRunCommand(rest, io);
   }
 
   if (command === "export-research") {
@@ -236,6 +242,78 @@ async function runBenchmarkCommand(argv: string[], io: CliIO): Promise<number> {
 
   io.stdout(renderArtifactSummary(artifact, outputPath));
   return artifact.proof.status === "pass" ? 0 : 1;
+}
+
+async function batchRunCommand(argv: string[], io: CliIO): Promise<number> {
+  const parsed = parseBatchRunArguments(argv);
+
+  if ("error" in parsed) {
+    io.stderr(parsed.error);
+    io.stderr(renderHelp());
+    return 1;
+  }
+
+  const inputRoot = resolve(parsed.inputRoot);
+  const discoveredInputs = await discoverBatchBenchmarkInputs(inputRoot);
+  if (discoveredInputs.length === 0) {
+    io.stderr(`No benchmark input files found under ${inputRoot}.`);
+    return 1;
+  }
+
+  const artifactsRoot = resolve(parsed.artifactsRoot ?? join(inputRoot, "artifacts"));
+  const publishRoot = parsed.publishRoot ? resolve(parsed.publishRoot) : undefined;
+  const targets = buildBatchRunTargets(discoveredInputs, {
+    artifactsRoot,
+    ...(publishRoot && parsed.publishBasePath
+      ? { publishRoot, publishBasePath: parsed.publishBasePath }
+      : {})
+  });
+
+  let failedRuns = 0;
+
+  for (const target of targets) {
+    io.stdout(`batch input: ${target.relativeInputPath}`);
+
+    const runArguments = [
+      target.inputPath,
+      "--out",
+      target.artifactOutputPath,
+      ...(parsed.baselinePath ? ["--baseline", parsed.baselinePath] : []),
+      ...(parsed.manifestPath ? ["--manifest", parsed.manifestPath] : []),
+      ...(target.publishDirectoryPath ? ["--publish-dir", target.publishDirectoryPath] : []),
+      ...(target.publishBasePath ? ["--publish-base-path", target.publishBasePath] : []),
+      ...(parsed.reviewAppPath ? ["--review-app-path", parsed.reviewAppPath] : []),
+      ...(parsed.includeCaptureSummary ? ["--include-capture-summary"] : [])
+    ];
+
+    const exitCode = await runBenchmarkCommand(runArguments, io);
+    if (exitCode !== 0) {
+      failedRuns += 1;
+    }
+  }
+
+  let batchExitCode = failedRuns > 0 ? 1 : 0;
+
+  if (publishRoot) {
+    const indexExitCode = await publishIndexCommand(
+      [
+        publishRoot,
+        "--out",
+        join(publishRoot, "review-index.json"),
+        "--html-out",
+        join(publishRoot, "index.html"),
+        ...(parsed.rootLabel ? ["--root-label", parsed.rootLabel] : [])
+      ],
+      io
+    );
+
+    if (indexExitCode !== 0) {
+      batchExitCode = 1;
+    }
+  }
+
+  io.stdout(`batch summary: ${targets.length} inputs | ${failedRuns} failed`);
+  return batchExitCode;
 }
 
 async function acceptBaselineCommand(argv: string[], io: CliIO): Promise<number> {
@@ -499,6 +577,112 @@ function parseRunArguments(argv: string[]):
     ...(publishDirectoryPath ? { publishDirectoryPath } : {}),
     publishBasePath: publishBasePath ?? "",
     ...(reviewAppPath ? { reviewAppPath } : {}),
+    includeCaptureSummary
+  };
+}
+
+function parseBatchRunArguments(argv: string[]):
+  | {
+      inputRoot: string;
+      artifactsRoot?: string;
+      baselinePath?: string;
+      manifestPath?: string;
+      publishRoot?: string;
+      publishBasePath?: string;
+      reviewAppPath?: string;
+      rootLabel?: string;
+      includeCaptureSummary: boolean;
+    }
+  | { error: string } {
+  const [inputRoot, ...rest] = argv;
+
+  if (!inputRoot) {
+    return { error: "Missing benchmark input root directory." };
+  }
+
+  let artifactsRoot: string | undefined;
+  let baselinePath: string | undefined;
+  let manifestPath: string | undefined;
+  let publishRoot: string | undefined;
+  let publishBasePath: string | undefined;
+  let reviewAppPath: string | undefined;
+  let rootLabel: string | undefined;
+  let includeCaptureSummary = false;
+
+  for (let index = 0; index < rest.length; index += 1) {
+    const argument = rest[index];
+    const next = rest[index + 1];
+
+    if (
+      argument === "--artifacts-dir" ||
+      argument === "--baseline" ||
+      argument === "--manifest" ||
+      argument === "--publish-root" ||
+      argument === "--publish-base-path" ||
+      argument === "--review-app-path" ||
+      argument === "--root-label"
+    ) {
+      if (!next) {
+        return { error: `Missing value after ${argument}.` };
+      }
+
+      if (argument === "--artifacts-dir") {
+        artifactsRoot = next;
+      } else if (argument === "--baseline") {
+        baselinePath = next;
+      } else if (argument === "--manifest") {
+        manifestPath = next;
+      } else if (argument === "--publish-root") {
+        publishRoot = next;
+      } else if (argument === "--publish-base-path") {
+        publishBasePath = next;
+      } else if (argument === "--review-app-path") {
+        reviewAppPath = next;
+      } else {
+        rootLabel = next;
+      }
+
+      index += 1;
+      continue;
+    }
+
+    if (argument === "--include-capture-summary") {
+      includeCaptureSummary = true;
+      continue;
+    }
+
+    return { error: `Unknown argument: ${argument}` };
+  }
+
+  if (publishRoot && !publishBasePath) {
+    return { error: "--publish-root requires --publish-base-path." };
+  }
+
+  if (publishBasePath && !publishRoot) {
+    return { error: "--publish-base-path requires --publish-root." };
+  }
+
+  if (reviewAppPath && !publishRoot) {
+    return { error: "--review-app-path requires --publish-root." };
+  }
+
+  if (rootLabel && !publishRoot) {
+    return { error: "--root-label requires --publish-root." };
+  }
+
+  if (includeCaptureSummary && !publishRoot) {
+    return { error: "--include-capture-summary requires --publish-root." };
+  }
+
+  return {
+    inputRoot,
+    ...(artifactsRoot ? { artifactsRoot } : {}),
+    ...(baselinePath ? { baselinePath } : {}),
+    ...(manifestPath ? { manifestPath } : {}),
+    ...(publishRoot ? { publishRoot } : {}),
+    ...(publishBasePath ? { publishBasePath } : {}),
+    ...(reviewAppPath ? { reviewAppPath } : {}),
+    ...(rootLabel ? { rootLabel } : {}),
     includeCaptureSummary
   };
 }
@@ -830,6 +1014,9 @@ function renderHelp(): string {
     "    [--report-markdown-out <report.md>] [--research-out <artifact.sexp>] [--review-bundle-out <bundle.json>]",
     "    [--publish-dir <dir> --publish-base-path <site-path> [--review-app-path <path>]]",
     "    [--include-capture-summary]",
+    "  framekeep batch-run <input-root-dir> [--artifacts-dir <dir>] [--baseline <artifact.json>]",
+    "    [--manifest <manifest.json>] [--publish-root <dir> --publish-base-path <site-path>]",
+    "    [--review-app-path <path>] [--root-label <label>] [--include-capture-summary]",
     "  framekeep publish-index <published-root-dir> [--out <index.json>] [--html-out <index.html>]",
     "    [--root-label <label>]",
     "  framekeep export-research <artifact.json> [--out <artifact.sexp>]",
@@ -840,6 +1027,7 @@ function renderHelp(): string {
     "evaluates proof thresholds, and writes a stable JSON artifact for local review or CI.",
     "It can also emit a Markdown operator report, Lisp-readable research export, self-contained review bundle,",
     "and a publish-ready review directory from the same run.",
+    "The batch-run command scans a directory of benchmark inputs and reuses the same run and publish workflows for each file.",
     "The publish-index command scans published review directories and emits static JSON and HTML catalogs.",
     "The export-research command turns an artifact into a Lisp-readable S-expression dataset.",
     "The report-markdown command turns an artifact into a review-friendly Markdown report.",

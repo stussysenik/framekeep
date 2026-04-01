@@ -8,6 +8,8 @@ export {
 } from "./domain/baselines.js";
 export { buildArtifactId, evaluateProof } from "./domain/proof.js";
 export { buildArtifactMarkdownReport } from "./domain/report.js";
+export { buildBatchRunTargets, stripBenchmarkInputSuffix } from "./domain/batch.js";
+export type { BatchDiscoveredInput, BatchRunTarget } from "./domain/batch.js";
 export {
   buildPublishedAssetUrl,
   buildPublishedReviewOutputs,

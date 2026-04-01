@@ -85,3 +85,5 @@ The first adapter-driven demo succeeds when a user can:
 - open the review surface and see the same artifact explained in one place
 
 If those steps work, Framekeep is already useful as a daily tool even before any optional kernel work exists.
+
+The next operator threshold is batch handling: a user should be able to hand Framekeep a directory of benchmark inputs, let it produce artifacts and published reviews for all of them, and then browse the refreshed review catalog without repeating the one-run command manually.

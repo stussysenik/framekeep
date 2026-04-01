@@ -42,6 +42,7 @@
     "example:review-bundle": "tsx src/cli.ts run examples/cad-campus.current.input.json --baseline artifacts/cad-campus.accepted.json --out artifacts/cad-campus.review-bundle.artifact.json --review-bundle-out artifacts/cad-campus.review-bundle.json --include-capture-summary",
     "example:publish-review": "tsx src/cli.ts run examples/cad-campus.current.input.json --manifest baselines/manifest.json --out artifacts/cad-campus.publish-run.json --publish-dir artifacts/published/cad-campus-daily --publish-base-path /artifacts/published/cad-campus-daily --review-app-path /review/ --include-capture-summary",
     "example:publish-index": "tsx src/cli.ts publish-index artifacts/published --out artifacts/published/review-index.json --html-out artifacts/published/index.html --root-label \"Framekeep Published Reviews\"",
+    "example:batch-run": "tsx src/cli.ts batch-run examples --artifacts-dir artifacts/batch --publish-root artifacts/published/batch --publish-base-path /artifacts/published/batch --review-app-path /review/ --root-label \"Framekeep Batch Reviews\" --include-capture-summary",
     "demo:dev": "vite --config apps/demo-three/vite.config.ts",
     "demo:build": "vite build --config apps/demo-three/vite.config.ts",
     "demo:typecheck": "tsc -p apps/demo-three/tsconfig.json --noEmit",
