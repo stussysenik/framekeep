@@ -16,6 +16,7 @@ Framekeep is designed to work with the ecosystem people already use, especially 
 - `TECHSTACK.md`: language and runtime decisions
 - `ROADMAP.md`: product-facing roadmap and near-term milestones
 - `docs/benchmark-corpus.md`: first benchmark corpus, report expectations, and first demo success criteria
+- `docs/design-language.md`: browser shell tone, palette, and layout rules
 - `docs/release-workflow.md`: git, branch, worktree, and release discipline
 - `docs/three-adapter-adoption.md`: current `three.js` integration and CI workflow
 

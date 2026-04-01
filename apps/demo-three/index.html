@@ -6,65 +6,78 @@
     <title>Framekeep Demo Lab</title>
   </head>
   <body>
-    <div id="app">
-      <section class="hud">
-        <div class="eyebrow">Framekeep Demo Lab</div>
-        <h1>Capture a real benchmark run from a live three.js scene.</h1>
-        <p class="lede">
-          This is the first daily-drive wedge: benchmark a route, compare it to a
-          baseline, inspect the result, and export file-ready inputs, artifacts, review
-          bundles, and Common Lisp research data.
-        </p>
+    <a class="skip-link" href="#main-content">Skip to Main Content</a>
+    <main id="main-content" class="shell shell-demo">
+      <section class="control-column">
+        <header class="masthead">
+          <div class="eyebrow">Framekeep Demo Lab</div>
+          <h1>Capture a repeatable route.</h1>
+          <p class="lede">
+            The scene is the input. The product is the evidence: capture, proof,
+            inspection, and a clean export path into the rest of the tool.
+          </p>
+        </header>
 
-        <div class="controls">
-          <button id="capture-button" type="button">Capture 96 Frames</button>
-          <label class="file-field" for="baseline-input">
-            <span>Load Baseline Artifact</span>
-            <input id="baseline-input" type="file" accept=".json,application/json" />
-          </label>
-          <button id="download-input" type="button" disabled>Download Input</button>
-          <button id="download-artifact" type="button" disabled>Download Artifact</button>
-          <button id="download-bundle" type="button" disabled>Download Review Bundle</button>
-          <button id="download-research" type="button" disabled>Download Research Export</button>
-        </div>
+        <section class="surface action-slab">
+          <div class="action-copy">
+            <div class="eyebrow">Capture Route</div>
+            <h2>Benchmark one scene path</h2>
+            <p>
+              Export the resulting input, artifact, review bundle, or research payload
+              without rebuilding the route by hand.
+            </p>
+          </div>
+
+          <div class="controls">
+            <button id="capture-button" class="action-button action-button-primary" type="button">Capture 96 Frames</button>
+            <label class="file-field" for="baseline-input">
+              <span>Load Baseline Artifact</span>
+              <input id="baseline-input" type="file" accept=".json,application/json" />
+            </label>
+            <button id="download-input" class="action-button" type="button" disabled>Download Input</button>
+            <button id="download-artifact" class="action-button" type="button" disabled>Download Artifact</button>
+            <button id="download-bundle" class="action-button" type="button" disabled>Download Review Bundle</button>
+            <button id="download-research" class="action-button" type="button" disabled>Download Research Export</button>
+          </div>
+        </section>
 
         <div class="status-grid">
-          <article>
+          <article class="surface">
             <h2>Capture Status</h2>
-            <pre id="status-output">Idle. Capture a run to produce the first live artifact.</pre>
+            <pre id="status-output" aria-live="polite">Idle. Capture a run to produce the first live artifact.</pre>
           </article>
-          <article>
+          <article class="surface">
             <h2>Scene Telemetry</h2>
             <pre id="telemetry-output">Renderer booting…</pre>
           </article>
         </div>
 
         <div class="report-grid">
-          <article>
+          <article class="surface">
             <h2>Proof Summary</h2>
             <pre id="proof-output">No artifact captured yet.</pre>
           </article>
-          <article>
+          <article class="surface">
             <h2>Inspection Summary</h2>
             <pre id="inspection-output">No artifact captured yet.</pre>
           </article>
         </div>
       </section>
 
-      <section class="viewport-shell">
+      <section class="surface-dark viewport-shell">
         <div class="viewport-header">
           <div>
             <div class="eyebrow">Benchmark Scene</div>
             <h2>Campus Ops Route</h2>
           </div>
           <p>
-            Animated instancing, moving hero geometry, and repeatable route markers for
-            a first adapter-backed benchmark corpus.
+            Animated instancing, moving hero geometry, and route markers that stay stable
+            enough for proof and replay comparisons.
           </p>
         </div>
         <div id="viewport" class="viewport"></div>
       </section>
-    </div>
+    </main>
     <script type="module" src="./src/main.ts"></script>
   </body>
-  </html>
+</html>

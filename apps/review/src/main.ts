@@ -226,7 +226,7 @@ function describeLoadedStatus(slot: LoadedArtifactSlot): string {
   const loading = slot === "primary" ? state.primaryLoading : state.comparisonLoading;
 
   if (loading) {
-    return `Loading ${source ?? "review document"}...`;
+    return `Loading ${source ?? "review document"}…`;
   }
 
   if (artifact && bundle) {
