@@ -10,6 +10,13 @@ Framekeep uses conventional commits so `semantic-release` can infer version bump
   - `fix/corpus-loader`
   - `chore/docs-release-workflow`
 
+Install the repo-local hooks once per clone:
+
+```bash
+npm install
+npm run hooks:install
+```
+
 ## Commit Style
 
 Use conventional commit messages:
@@ -68,7 +75,15 @@ Typical flow:
 
 - `semantic-release` can only publish when the repository is connected to a real remote.
 - A later release setup will need the appropriate token for the hosting provider and package registry.
-- Until that exists, this document is the workflow contract, not the publishing automation itself.
+- Framekeep already includes `release.config.mjs`, `commitlint.config.mjs`, and a repo-local `commit-msg` hook so the local workflow stays compatible with that future setup.
+- Use `npm run release:dry-run` on `main` to preview the next release without publishing.
+
+Useful local checks:
+
+```bash
+npm run commitlint:last
+npm run release:dry-run
+```
 
 ## Practical Rule
 

@@ -15,6 +15,7 @@ Framekeep is designed to work with the ecosystem people already use, especially 
 - `DESIGN.md`: system architecture and workflow boundaries
 - `TECHSTACK.md`: language and runtime decisions
 - `docs/benchmark-corpus.md`: first benchmark corpus, report expectations, and first demo success criteria
+- `docs/release-workflow.md`: git, branch, worktree, and release discipline
 - `docs/three-adapter-adoption.md`: current `three.js` integration and CI workflow
 
 ## Project Thesis
@@ -61,6 +62,12 @@ Install dependencies:
 
 ```bash
 npm install
+```
+
+Enable the checked-in git hooks:
+
+```bash
+npm run hooks:install
 ```
 
 Generate an accepted baseline artifact:
@@ -125,3 +132,4 @@ npm run review:dev
 
 See [three-adapter-adoption.md](/Users/s3nik/Desktop/framekeep/docs/three-adapter-adoption.md) for the current `three.js` integration and CI workflow.
 See [benchmark-corpus.md](/Users/s3nik/Desktop/framekeep/docs/benchmark-corpus.md) for the first corpus and first-demo acceptance shape.
+See [release-workflow.md](/Users/s3nik/Desktop/framekeep/docs/release-workflow.md) for the git, branch, worktree, and semantic-release workflow.
