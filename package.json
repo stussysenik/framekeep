@@ -17,8 +17,8 @@
       "default": "./dist/node.js"
     },
     "./three": {
-      "types": "./dist/adapter/three.d.ts",
-      "default": "./dist/adapter/three.js"
+      "types": "./dist/three.d.ts",
+      "default": "./dist/three.js"
     }
   },
   "files": [

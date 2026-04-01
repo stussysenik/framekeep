@@ -1,5 +1,14 @@
 export { buildBenchmarkArtifact, isBenchmarkArtifact } from "./domain/artifact.js";
 export {
+  buildBenchmarkArtifactExport,
+  buildBenchmarkInputExport,
+  buildResearchExport,
+  serializeBenchmarkArtifact,
+  serializeBenchmarkRunInput,
+  toBenchmarkRunInputDocument
+} from "./domain/exports.js";
+export type { BenchmarkRunInputDocument, FramekeepTextExport } from "./domain/exports.js";
+export {
   createBaselineManifestEntry,
   createEmptyBaselineManifest,
   isBaselineManifest,
@@ -58,7 +67,25 @@ export {
   validateFramekeepWorkspaceConfig
 } from "./domain/workspace.js";
 export type { FramekeepWorkspaceConfig } from "./domain/workspace.js";
-export { createThreeBenchmarkSession, readThreeSceneBenchmarkTag, tagThreeSceneBenchmark } from "./adapter/three.js";
+export {
+  buildThreeBenchmarkCaptureExports,
+  createThreeBenchmarkCaptureController,
+  createThreeBenchmarkSession,
+  readThreeSceneBenchmarkTag,
+  tagThreeSceneBenchmark
+} from "./adapter/three.js";
+export type {
+  CompletedThreeBenchmarkCapture,
+  ThreeBenchmarkCaptureController,
+  ThreeBenchmarkCaptureControllerOptions,
+  ThreeBenchmarkCaptureExports,
+  ThreeBenchmarkCaptureFile,
+  ThreeBenchmarkCaptureStartOptions,
+  ThreeBenchmarkSession,
+  ThreeBenchmarkSessionOptions,
+  ThreeRendererInfoLike,
+  ThreeRendererLike
+} from "./adapter/three.js";
 export type {
   BenchmarkArtifact,
   BenchmarkRunInput,

@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import { buildBenchmarkArtifact } from "./domain/artifact.js";
 import { isBaselineManifest } from "./domain/baselines.js";
+import { serializeBenchmarkRunInput } from "./domain/exports.js";
 import { buildPublishedReviewOutputs } from "./domain/publish.js";
 import type { PublishedReviewIndex } from "./domain/publish-index.js";
 import type { PublishedReviewManifest } from "./domain/publish.js";
@@ -36,6 +37,22 @@ test("runCli writes an artifact and returns success for a passing run", async ()
   assert.equal(exitCode, 0);
   assert.equal(artifact.schemaVersion, "framekeep.run.v1");
   assert.equal(messages.some((message) => message.includes("proof: all configured checks passed")), true);
+});
+
+test("runCli accepts a serialized benchmark input export without manual translation", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "framekeep-cli-"));
+  const inputPath = join(directory, "campus.input.json");
+  const outputPath = join(directory, "artifact.json");
+
+  await writeFile(inputPath, serializeBenchmarkRunInput(buildPassingInput()), "utf8");
+
+  const exitCode = await runCli(["run", inputPath, "--out", outputPath]);
+  const rawArtifact = await readFile(outputPath, "utf8");
+  const artifact = JSON.parse(rawArtifact) as BenchmarkArtifact;
+
+  assert.equal(exitCode, 0);
+  assert.equal(artifact.scene.id, "campus-review");
+  assert.equal(artifact.schemaVersion, "framekeep.run.v1");
 });
 
 test("runCli returns failure for a regression against an accepted baseline", async () => {

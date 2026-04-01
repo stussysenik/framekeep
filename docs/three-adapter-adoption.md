@@ -9,12 +9,13 @@ Adopt Framekeep in an existing `three.js` project without rewriting the scene gr
 1. Tag the scene or benchmark route.
 2. Create a Framekeep benchmark session.
 3. Record frame-stage timings during the route you care about.
-4. Build an artifact and either store it directly or accept it into the baseline manifest.
+4. Export a canonical benchmark input file or build an artifact directly.
 
 ## Example
 
 ```ts
 import {
+  buildBenchmarkInputExport,
   createThreeBenchmarkSession,
   tagThreeSceneBenchmark
 } from "framekeep/three";
@@ -51,8 +52,23 @@ function captureFrame(index: number, phase: "cold" | "warm") {
   session.commitFrame();
 }
 
+const runInput = session.buildRunInput();
+const inputExport = buildBenchmarkInputExport(runInput);
 const artifact = session.buildArtifact(acceptedBaselineArtifact);
 ```
+
+`inputExport` is a stable `{ fileName, mimeType, contents }` descriptor. Your app can download it, upload it, or write it through the File System Access API. The important part is that the resulting `*.input.json` file already matches the existing Framekeep operator workflow.
+
+## Bridge To The Operator Workflow
+
+The canonical input export is the main bridge from a live `three.js` app into the existing CLI and workspace tooling.
+
+1. Capture a route in your app.
+2. Export the generated `*.input.json` file from `buildBenchmarkInputExport`.
+3. Place that file under the directory your `framekeep.workspace.json` points at.
+4. Run `npx tsx src/cli.ts workspace-run` or `npm run workspace:run`.
+
+That keeps live browser capture and local review in the same file-based flow. The app produces a benchmark input file, and the existing operator path turns it into artifacts, published review outputs, and a refreshed review catalog.
 
 ## Local Workflow
 

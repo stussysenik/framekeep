@@ -51,6 +51,7 @@ This repository now includes the first implementation slice:
 - a thin `three.js` adapter session API for tagging and exporting runs without scene rewrites
 - a small CLI for producing stable JSON artifacts for local review and CI
 - a Vite-powered browser demo that captures real adapter-backed runs
+- a shared browser export bridge for benchmark input, artifact, and research files
 - a Vite-powered browser review app for pass graph and resource inspection
 - a Common Lisp research export path for artifact-family analysis
 - an accepted-baseline manifest workflow for local and CI proof runs
@@ -164,6 +165,8 @@ Run the live browser demo:
 ```bash
 npm run demo:dev
 ```
+
+The demo can now download a canonical `*.input.json` file from a live capture so that the same run can be dropped into the batch or workspace operator flow.
 
 Run the browser review app:
 

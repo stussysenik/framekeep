@@ -12,7 +12,8 @@
         <h1>Capture a real benchmark run from a live three.js scene.</h1>
         <p class="lede">
           This is the first daily-drive wedge: benchmark a route, compare it to a
-          baseline, inspect the result, and export a Common Lisp research dataset.
+          baseline, inspect the result, and export file-ready inputs, artifacts, review
+          bundles, and Common Lisp research data.
         </p>
 
         <div class="controls">
@@ -21,7 +22,9 @@
             <span>Load Baseline Artifact</span>
             <input id="baseline-input" type="file" accept=".json,application/json" />
           </label>
+          <button id="download-input" type="button" disabled>Download Input</button>
           <button id="download-artifact" type="button" disabled>Download Artifact</button>
+          <button id="download-bundle" type="button" disabled>Download Review Bundle</button>
           <button id="download-research" type="button" disabled>Download Research Export</button>
         </div>
 

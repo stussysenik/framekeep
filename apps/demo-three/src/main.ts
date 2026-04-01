@@ -21,13 +21,18 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
 import {
   buildArtifactId,
+  buildBenchmarkArtifact,
+  buildBenchmarkArtifactExport,
+  buildBenchmarkInputExport,
+  buildResearchExport,
   createThreeBenchmarkSession,
+  type FramekeepTextExport,
   isBenchmarkArtifact,
-  serializeArtifactForResearch,
   tagThreeSceneBenchmark,
   type BenchmarkArtifact,
+  type BenchmarkRunInput,
   type BenchmarkThresholds
-} from "../../../src/index.js";
+} from "../../../src/three.js";
 
 const CAPTURE_FRAME_COUNT = 96;
 const thresholds: BenchmarkThresholds = {
@@ -49,6 +54,7 @@ const thresholds: BenchmarkThresholds = {
 const viewport = requireElement<HTMLDivElement>("#viewport");
 const captureButton = requireElement<HTMLButtonElement>("#capture-button");
 const baselineInput = requireElement<HTMLInputElement>("#baseline-input");
+const downloadInputButton = requireElement<HTMLButtonElement>("#download-input");
 const downloadArtifactButton = requireElement<HTMLButtonElement>("#download-artifact");
 const downloadResearchButton = requireElement<HTMLButtonElement>("#download-research");
 const statusOutput = requireElement<HTMLElement>("#status-output");
@@ -153,8 +159,9 @@ for (let index = 0; index < 4; index += 1) {
 }
 
 let baselineArtifact: BenchmarkArtifact | undefined;
+let latestRunInput: BenchmarkRunInput | undefined;
 let latestArtifact: BenchmarkArtifact | undefined;
-let latestResearchExport = "";
+let latestExportFileStem: string | undefined;
 
 interface CaptureState {
   frameIndex: number;
@@ -235,27 +242,39 @@ baselineInput.addEventListener("change", async () => {
   setStatus(`Loaded baseline artifact ${buildArtifactId(parsed)}.`);
 });
 
+downloadInputButton.addEventListener("click", () => {
+  if (!latestRunInput) {
+    return;
+  }
+
+  downloadText(
+    buildBenchmarkInputExport(latestRunInput, {
+      ...(latestExportFileStem ? { fileStem: latestExportFileStem } : {})
+    })
+  );
+});
+
 downloadArtifactButton.addEventListener("click", () => {
   if (!latestArtifact) {
     return;
   }
 
   downloadText(
-    `${latestArtifact.scene.id}.${Date.now()}.artifact.json`,
-    `${JSON.stringify(latestArtifact, null, 2)}\n`,
-    "application/json"
+    buildBenchmarkArtifactExport(latestArtifact, {
+      ...(latestExportFileStem ? { fileStem: latestExportFileStem } : {})
+    })
   );
 });
 
 downloadResearchButton.addEventListener("click", () => {
-  if (!latestResearchExport) {
+  if (!latestArtifact) {
     return;
   }
 
   downloadText(
-    `${latestArtifact?.scene.id ?? "framekeep-demo"}.${Date.now()}.sexp`,
-    latestResearchExport,
-    "text/plain"
+    buildResearchExport(latestArtifact, {
+      ...(latestExportFileStem ? { fileStem: latestExportFileStem } : {})
+    })
   );
 });
 
@@ -322,8 +341,13 @@ function finalizeCapture(state: CaptureState): void {
   recordSyntheticPasses(state);
   recordSyntheticResources(state.session);
 
-  latestArtifact = state.session.buildArtifact(baselineArtifact);
-  latestResearchExport = serializeArtifactForResearch(latestArtifact);
+  latestRunInput = state.session.buildRunInput();
+  latestArtifact = buildBenchmarkArtifact(
+    latestRunInput,
+    baselineArtifact ? { baseline: baselineArtifact } : undefined
+  );
+  latestExportFileStem = `${latestArtifact.scene.id}.${latestArtifact.createdAt.replaceAll(":", "-")}`;
+  downloadInputButton.disabled = false;
   downloadArtifactButton.disabled = false;
   downloadResearchButton.disabled = false;
 
@@ -369,7 +393,7 @@ function finalizeCapture(state: CaptureState): void {
   setStatus(
     `Captured ${CAPTURE_FRAME_COUNT} frames.\n` +
       `Artifact ${buildArtifactId(latestArtifact)} is ready.\n` +
-      `Use Download Artifact to keep it or feed it back as a baseline.`
+      `Use Download Input to feed the CLI or Download Artifact to keep a baseline candidate.`
   );
 }
 
@@ -521,12 +545,12 @@ function setStatus(message: string): void {
   statusOutput.textContent = message;
 }
 
-function downloadText(fileName: string, contents: string, mimeType: string): void {
-  const blob = new Blob([contents], { type: mimeType });
+function downloadText(file: FramekeepTextExport): void {
+  const blob = new Blob([file.contents], { type: file.mimeType });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = fileName;
+  anchor.download = file.fileName;
   anchor.click();
   URL.revokeObjectURL(url);
 }

@@ -1,6 +1,12 @@
 import type { Camera, Material, Object3D } from "three";
 
 import { buildBenchmarkArtifact } from "../domain/artifact.js";
+import {
+  buildBenchmarkArtifactExport,
+  buildBenchmarkInputExport,
+  buildResearchExport
+} from "../domain/exports.js";
+import { buildReviewBundle } from "../domain/review-bundle.js";
 import type {
   BenchmarkArtifact,
   BenchmarkRunInput,
@@ -10,6 +16,7 @@ import type {
   JsonRecord,
   PassRecord,
   ReplayCheckpoint,
+  ReviewBundle,
   ResourceRecord,
   RuntimeDescriptor,
   StageSample
@@ -78,6 +85,61 @@ export interface ThreeBenchmarkSession {
   snapshotSceneMetadata(): JsonRecord;
   buildRunInput(): BenchmarkRunInput;
   buildArtifact(baseline?: BenchmarkArtifact): BenchmarkArtifact;
+}
+
+export interface ThreeBenchmarkCaptureControllerOptions extends ThreeBenchmarkSessionOptions {
+  captureFrameCount: number;
+  coldFrameCount?: number;
+  frameMarkers?: Record<number, string>;
+  includeCaptureSummary?: boolean;
+}
+
+export interface ThreeBenchmarkCaptureStartOptions {
+  comparisonArtifact?: BenchmarkArtifact;
+  frameMarkers?: Record<number, string>;
+}
+
+export interface CompletedThreeBenchmarkCapture {
+  runInput: BenchmarkRunInput;
+  artifact: BenchmarkArtifact;
+  reviewBundle: ReviewBundle;
+  researchExport: string;
+}
+
+export interface ThreeBenchmarkCaptureFile {
+  fileName: string;
+  contents: string;
+  mimeType: string;
+}
+
+export interface ThreeBenchmarkCaptureExports {
+  input: ThreeBenchmarkCaptureFile;
+  artifact: ThreeBenchmarkCaptureFile;
+  reviewBundle: ThreeBenchmarkCaptureFile;
+  markdownReport: ThreeBenchmarkCaptureFile;
+  researchExport: ThreeBenchmarkCaptureFile;
+}
+
+export interface ThreeBenchmarkCaptureController {
+  startCapture(options?: ThreeBenchmarkCaptureStartOptions): void;
+  isCapturing(): boolean;
+  getFrameIndex(): number;
+  getFrameCount(): number;
+  beginFrame(phase?: FramePhase): number;
+  measureStage<T>(name: string, operation: () => T, budgetMs?: number): T;
+  recordStage(name: string, durationMs: number, budgetMs?: number): void;
+  setFrameMarker(marker: string): void;
+  commitFrame(totalFrameMs?: number): boolean;
+  recordPass(
+    pass: Omit<PassRecord, "dependsOn" | "resources"> & {
+      dependsOn?: string[];
+      resources?: string[];
+    }
+  ): void;
+  recordResource(resource: ResourceRecord): void;
+  setReplayChecksum(checksum: string, checkpoints?: ReplayCheckpoint[]): void;
+  completeCapture(): CompletedThreeBenchmarkCapture;
+  getLatestCapture(): CompletedThreeBenchmarkCapture | undefined;
 }
 
 export function createThreeBenchmarkSession(
@@ -241,6 +303,167 @@ export function createThreeBenchmarkSession(
   }
 }
 
+export function createThreeBenchmarkCaptureController(
+  options: ThreeBenchmarkCaptureControllerOptions
+): ThreeBenchmarkCaptureController {
+  if (!Number.isInteger(options.captureFrameCount) || options.captureFrameCount <= 0) {
+    throw new Error("captureFrameCount must be a positive integer.");
+  }
+
+  const coldFrameCount = options.coldFrameCount ?? Math.min(16, options.captureFrameCount);
+
+  if (!Number.isInteger(coldFrameCount) || coldFrameCount < 0) {
+    throw new Error("coldFrameCount must be a non-negative integer.");
+  }
+
+  if (coldFrameCount > options.captureFrameCount) {
+    throw new Error("coldFrameCount cannot exceed captureFrameCount.");
+  }
+
+  let activeSession: ThreeBenchmarkSession | undefined;
+  let activeComparisonArtifact: BenchmarkArtifact | undefined;
+  let activeFrameMarkers = normalizeFrameMarkers(options.frameMarkers);
+  let nextFrameIndex = 0;
+  let latestCapture: CompletedThreeBenchmarkCapture | undefined;
+
+  return {
+    startCapture(startOptions) {
+      if (activeSession) {
+        throw new Error("A capture is already in progress.");
+      }
+
+      activeSession = createThreeBenchmarkSession(options);
+      activeComparisonArtifact = startOptions?.comparisonArtifact;
+      activeFrameMarkers = normalizeFrameMarkers(startOptions?.frameMarkers ?? options.frameMarkers);
+      nextFrameIndex = 0;
+    },
+
+    isCapturing() {
+      return activeSession !== undefined;
+    },
+
+    getFrameIndex() {
+      return nextFrameIndex;
+    },
+
+    getFrameCount() {
+      return options.captureFrameCount;
+    },
+
+    beginFrame(phase) {
+      const session = requireActiveSession(activeSession);
+
+      if (nextFrameIndex >= options.captureFrameCount) {
+        throw new Error("Capture frame budget exhausted. Complete the capture before beginning another frame.");
+      }
+
+      session.beginFrame(nextFrameIndex, phase ?? deriveCapturePhase(nextFrameIndex, coldFrameCount));
+      const marker = activeFrameMarkers[nextFrameIndex];
+      if (marker !== undefined) {
+        session.setFrameMarker(marker);
+      }
+
+      return nextFrameIndex;
+    },
+
+    measureStage(name, operation, budgetMs) {
+      return requireActiveSession(activeSession).measureStage(name, operation, budgetMs);
+    },
+
+    recordStage(name, durationMs, budgetMs) {
+      requireActiveSession(activeSession).recordStage(name, durationMs, budgetMs);
+    },
+
+    setFrameMarker(marker) {
+      requireActiveSession(activeSession).setFrameMarker(marker);
+    },
+
+    commitFrame(totalFrameMs) {
+      const session = requireActiveSession(activeSession);
+      session.commitFrame(totalFrameMs);
+      nextFrameIndex += 1;
+      return nextFrameIndex >= options.captureFrameCount;
+    },
+
+    recordPass(pass) {
+      requireActiveSession(activeSession).recordPass(pass);
+    },
+
+    recordResource(resource) {
+      requireActiveSession(activeSession).recordResource(resource);
+    },
+
+    setReplayChecksum(checksum, checkpoints) {
+      requireActiveSession(activeSession).setReplayChecksum(checksum, checkpoints);
+    },
+
+    completeCapture() {
+      const session = requireActiveSession(activeSession);
+      const runInput = session.buildRunInput();
+      const artifact = buildBenchmarkArtifact(
+        runInput,
+        activeComparisonArtifact ? { baseline: activeComparisonArtifact } : undefined
+      );
+      const reviewBundle = buildReviewBundle(artifact, {
+        ...(activeComparisonArtifact ? { comparisonArtifact: activeComparisonArtifact } : {}),
+        ...(options.includeCaptureSummary !== undefined
+          ? { includeCaptureSummary: options.includeCaptureSummary }
+          : {})
+      });
+      const completedCapture: CompletedThreeBenchmarkCapture = {
+        runInput,
+        artifact,
+        reviewBundle,
+        researchExport: reviewBundle.researchExport
+      };
+
+      latestCapture = completedCapture;
+      activeSession = undefined;
+      activeComparisonArtifact = undefined;
+      nextFrameIndex = 0;
+
+      return completedCapture;
+    },
+
+    getLatestCapture() {
+      return latestCapture;
+    }
+  };
+}
+
+export interface ThreeBenchmarkCaptureExportOptions {
+  fileStem?: string;
+}
+
+export function buildThreeBenchmarkCaptureExports(
+  capture: CompletedThreeBenchmarkCapture,
+  options?: ThreeBenchmarkCaptureExportOptions
+): ThreeBenchmarkCaptureExports {
+  const fileStem =
+    options?.fileStem ??
+    `${capture.artifact.scene.id}.${sanitizeFileComponent(capture.artifact.createdAt)}`;
+
+  return {
+    input: buildBenchmarkInputExport(capture.runInput, { fileStem }),
+    artifact: {
+      ...buildBenchmarkArtifactExport(capture.artifact, { fileStem })
+    },
+    reviewBundle: {
+      fileName: `${fileStem}.review-bundle.json`,
+      contents: `${JSON.stringify(capture.reviewBundle, null, 2)}\n`,
+      mimeType: "application/json"
+    },
+    markdownReport: {
+      fileName: `${fileStem}.report.md`,
+      contents: capture.reviewBundle.markdownReport,
+      mimeType: "text/markdown"
+    },
+    researchExport: {
+      ...buildResearchExport(capture.artifact, { fileStem })
+    }
+  };
+}
+
 export function tagThreeSceneBenchmark(scene: Object3D, benchmarkTag: string): void {
   const userData = getFramekeepUserData(scene);
   userData.benchmarkTag = benchmarkTag;
@@ -269,6 +492,33 @@ function requireOpenFrame(
   }
 
   return frame;
+}
+
+function requireActiveSession(session: ThreeBenchmarkSession | undefined): ThreeBenchmarkSession {
+  if (!session) {
+    throw new Error("No capture is active. Call startCapture before recording benchmark data.");
+  }
+
+  return session;
+}
+
+function normalizeFrameMarkers(
+  frameMarkers: Record<number, string> | undefined
+): Record<number, string> {
+  if (!frameMarkers) {
+    return {};
+  }
+
+  const entries = Object.entries(frameMarkers)
+    .filter(([, value]) => typeof value === "string" && value.length > 0)
+    .map(([key, value]) => [Number(key), value] as const)
+    .filter(([key]) => Number.isInteger(key) && key >= 0);
+
+  return Object.fromEntries(entries);
+}
+
+function deriveCapturePhase(frameIndex: number, coldFrameCount: number): FramePhase {
+  return frameIndex < coldFrameCount ? "cold" : "warm";
 }
 
 function buildSceneMetadata(
@@ -378,4 +628,8 @@ function slugify(value: string): string {
 
 function now(): number {
   return globalThis.performance?.now?.() ?? Date.now();
+}
+
+function sanitizeFileComponent(value: string): string {
+  return value.replaceAll(":", "-");
 }
